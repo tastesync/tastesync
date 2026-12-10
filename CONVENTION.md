@@ -53,7 +53,7 @@ chore/docker-compose
 | 담당 | 범위 |
 |---|---|
 | A | `auth`, `trip`, `schedule`, `invite`, `post` |
-| B | `attraction`, `preference`, `plan`, `validation` |
+| B | `attraction`, `preference`, `plan`, `validation`, `sync` |
 | 공통 | `common`, `db` |
 | 프론트 | 백엔드와 같은 범위를 쓰고 앞에 `front-`를 붙인다 (`front-trip`, `front-plan`) |
 
@@ -220,12 +220,14 @@ backend/src/main/java/com/ssafy/tastesync/
       ├─ ai/          AiGateway, ExternalAiGateway, FakeAiGateway, CandidateSelector, AiCallLimiter
       │  └─ dto/      AI 송수신 객체
       ├─ validation/  *Rule, ValidationService (DB 접근 없음)
-      └─ file/        FileStorage, LocalFileStorage
+      ├─ file/        FileStorage, LocalFileStorage
+      ├─ sync/        관광지 동기화 (AttractionSyncService, AttractionSyncWriter, TagClassifier, AttractionSyncScheduler)
+      └─ tourapi/     관광공사 API 호출 (KtoTourApiClient)
 
 backend/src/main/resources/
 ├─ application.yml, application-local.yml, application-prod.yml
 ├─ mapper/            *Mapper.xml (DAO와 1:1)
-└─ db/                schema.sql, data-pilot.sql, data-demo.sql
+└─ db/                schema.sql, data-pilot.sql, data-tag-mappings.sql, data-demo.sql
 ```
 
 패키지 사이의 호출 방향은 다음을 지킨다. 어기는 import는 코드 리뷰에서 거절한다.
@@ -236,6 +238,8 @@ backend/src/main/resources/
 | `model/service` | dao, 다른 기능의 Service 인터페이스, `service/ai`·`file`·`validation` | restcontroller |
 | `service/validation` | dto (`ScheduleItem`, `ValidationResult` 등) | dao, 다른 Service (DB 접근 금지) |
 | `service/ai` | `service/ai/dto`, `config.AiProperties` | dao (`CandidateSelector`만 읽기 허용) |
+| `service/sync` | dao, `service/tourapi` | 다른 기능의 Service |
+| `service/tourapi` | dto, `config.TourApiProperties` | dao, 업무 Service |
 | `model/dao` | dto | service, restcontroller |
 | `security`, `common` | dto, config | 업무 Service, dao |
 
@@ -258,11 +262,11 @@ backend/src/main/resources/
 ```text
 frontend/src/
 ├─ main.js, App.vue
-├─ api/             http.js, {범위}.js (auth, trip, schedule, invite, post, attraction, preference, aiPlan)
+├─ api/             http.js, {범위}.js (auth, trip, schedule, invite, post, attraction, preference, aiPlan, sync)
 ├─ router/          index.js (경로와 로그인 가드)
 ├─ stores/          {대상}.js (auth, trip)
-├─ views/           *View.vue (라우터에 연결되는 화면 S01~S08)
-├─ components/      {범위}/ 아래에 화면 일부 (common, trip, post, attraction, preference, validation, aiplan)
+├─ views/           *View.vue (라우터에 연결되는 화면 S01~S09, S09는 관리자 관광지 동기화)
+├─ components/      {범위}/ 아래에 화면 일부 (common, trip, post, attraction, preference, validation, aiplan, admin)
 ├─ composables/     재사용 로직 (useKakaoMap.js)
 └─ utils/           형식 변환 (format.js, interestTags.js)
 ```
