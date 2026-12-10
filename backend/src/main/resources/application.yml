@@ -1,0 +1,64 @@
+# 공통 설정 (구현·운영 산출물 2.4절). 비밀값은 모두 환경 변수(.env)로 받는다.
+spring:
+  application:
+    name: tastesync
+  profiles:
+    default: local
+  config:
+    # 로컬 실행 시 저장소 최상위의 .env 를 읽는다. (backend/ 에서 실행해도, 최상위에서 실행해도 찾는다)
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${DB_URL:jdbc:mysql://localhost:3306/tastesync?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    time-zone: Asia/Seoul
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.ssafy.tastesync.model.dto
+  configuration:
+    map-underscore-to-camel-case: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  validity-minutes: 60
+
+upload:
+  dir: ${UPLOAD_DIR:./uploads}
+
+trip:
+  policy:
+    max-members: 6
+    invite-ttl-hours: 24
+    invite-code-length: 8
+    max-trip-days: 10
+
+ai:
+  daily-limit: 20
+  timeout-seconds: 30
+  retry-limit: 1
+  candidate-limit: 30
+  min-candidates: 5
+  base-url: ${AI_BASE_URL:}
+  api-key: ${AI_API_KEY:}
+  model: ${AI_MODEL:}
+
+validation:
+  average-speed-kmh: 30
+  max-daily-stay-hours: 12
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
