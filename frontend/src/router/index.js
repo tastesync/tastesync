@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
  * 화면은 views/*View.vue 로 만들고 여기에 등록한다.
  * - 로그인이 필요한 화면: meta: { requiresAuth: true } → 로그인 안 했으면 /login?redirect=원래경로
  * - 로그인 안 한 사람만 보는 화면: meta: { guestOnly: true } → 로그인했으면 / 로 보낸다
+ * - 자기 상단 바가 있는 화면: meta: { ownHeader: true } → 공통 헤더(AppHeader)를 숨긴다
  *
  * | 화면       | 경로                                   | View (담당)               |
  * | S01 인증   | /login, /signup                        | LoginView, SignupView (A) |
@@ -32,7 +33,7 @@ const router = createRouter({
       path: '/trips/new',
       name: 'trip-create',
       component: () => import('@/views/TripCreateView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, ownHeader: true },
     },
     {
       path: '/trips/:tripId(\\d+)',
@@ -44,19 +45,25 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, ownHeader: true },
     },
     {
       path: '/signup',
       name: 'signup',
       component: () => import('@/views/SignupView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, ownHeader: true },
     },
     {
       path: '/me',
       name: 'my-page',
       component: () => import('@/views/MyPageView.vue'),
       meta: { requiresAuth: true },
+    },
+    // 맨 끝에 둔다. 위의 어느 경로와도 맞지 않으면 404 화면을 보여준다.
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
     },
   ],
 })
