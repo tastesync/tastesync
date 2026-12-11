@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.TripDayDao">
+
+    <select id="findById" resultType="TripDay">
+        SELECT day_id, trip_id, day_no, date
+        FROM trip_days
+        WHERE day_id = #{dayId}
+    </select>
+
+    <select id="findByTripId" resultType="TripDay">
+        SELECT day_id, trip_id, day_no, date
+        FROM trip_days
+        WHERE trip_id = #{tripId}
+        ORDER BY day_no
+    </select>
+
+    <insert id="insertAll">
+        INSERT INTO trip_days (trip_id, day_no, date)
+        VALUES
+        <foreach collection="list" item="day" separator=",">
+            (#{day.tripId}, #{day.dayNo}, #{day.date})
+        </foreach>
+    </insert>
+</mapper>

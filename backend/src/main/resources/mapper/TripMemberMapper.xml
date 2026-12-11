@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.TripMemberDao">
+
+    <select id="findByTripIdAndMno" resultType="TripMember">
+        SELECT trip_id, mno, role, joined_at
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+          AND mno = #{mno}
+    </select>
+
+    <select id="findByTripId" resultType="TripMemberRow">
+        SELECT tm.mno, m.name, tm.role, tm.joined_at
+        FROM trip_members tm
+        JOIN members m ON m.mno = tm.mno
+        WHERE tm.trip_id = #{tripId}
+        ORDER BY (tm.role = 'OWNER') DESC, tm.joined_at, tm.mno
+    </select>
+
+    <insert id="insert">
+        INSERT INTO trip_members (trip_id, mno, role)
+        VALUES (#{tripId}, #{mno}, #{role})
+    </insert>
+</mapper>
