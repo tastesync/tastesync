@@ -47,5 +47,11 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { accessToken, member, isLoggedIn, setLogin, clear, loadMe, login, logout }
+  /** 이름을 바꾸고 헤더 등에 보이는 회원 정보도 함께 바꾼다. */
+  async function updateMe(form) {
+    member.value = await authApi.updateMe(form)
+    return member.value
+  }
+
+  return { accessToken, member, isLoggedIn, setLogin, clear, loadMe, login, logout, updateMe }
 })

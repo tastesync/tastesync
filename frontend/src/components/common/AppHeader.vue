@@ -21,7 +21,7 @@ async function clickLogout() {
     <RouterLink to="/" class="logo">취향합</RouterLink>
     <nav>
       <template v-if="auth.isLoggedIn">
-        <span v-if="auth.member" class="name">{{ auth.member.name }}님</span>
+        <RouterLink v-if="auth.member" to="/me" class="name">{{ auth.member.name }}님</RouterLink>
         <button type="button" @click="clickLogout">로그아웃</button>
       </template>
       <template v-else>

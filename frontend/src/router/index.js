@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth'
  * | S03 여행 작업 | /trips/:tripId                       | TripWorkspaceView (A)     |
  * | S04 참여자 | /trips/:tripId/members                 | TripMembersView (A)       |
  * | S05 AI 대안 | /trips/:tripId/days/:dayId/ai-plans   | AiPlanView (B)            |
+ * | S06 내 정보 | /me                                    | MyPageView (A)            |
  * | S07 게시판 | /posts, /posts/:postId                 | PostListView, PostDetailView (A) |
  * | S08 글쓰기 | /posts/new, /posts/:postId/edit        | PostEditView (A)          |
  */
@@ -37,6 +38,12 @@ const router = createRouter({
       name: 'signup',
       component: () => import('@/views/SignupView.vue'),
       meta: { guestOnly: true },
+    },
+    {
+      path: '/me',
+      name: 'my-page',
+      component: () => import('@/views/MyPageView.vue'),
+      meta: { requiresAuth: true },
     },
   ],
 })

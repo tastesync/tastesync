@@ -14,6 +14,16 @@ export function getMe() {
   return http.get('/members/me')
 }
 
+/** 이름만 바꾼다. 바뀐 회원 정보를 돌려준다. */
+export function updateMe({ name }) {
+  return http.patch('/members/me', { name })
+}
+
+/** 현재 비밀번호가 틀리면 M003. 성공하면 null 을 돌려준다. */
+export function changePassword({ currentPassword, newPassword }) {
+  return http.put('/members/me/password', { currentPassword, newPassword })
+}
+
 export function login({ email, password }) {
   return http.post('/auth/login', { email, password })
 }
