@@ -6,10 +6,11 @@ import { useAuthStore } from '@/stores/auth'
  * 화면은 views/*View.vue 로 만들고 여기에 등록한다.
  * - 로그인이 필요한 화면: meta: { requiresAuth: true } → 로그인 안 했으면 /login?redirect=원래경로
  * - 로그인 안 한 사람만 보는 화면: meta: { guestOnly: true } → 로그인했으면 / 로 보낸다
+ * - 자기 상단 바가 있는 화면: meta: { ownHeader: true } → 공통 헤더(AppHeader)를 숨긴다
  *
  * | 화면       | 경로                                   | View (담당)               |
  * | S01 인증   | /login, /signup                        | LoginView, SignupView (A) |
- * | S02 내 여행 | /trips                                 | MyTripsView (A)           |
+ * | S02 내 여행 | /trips, /trips/new                     | MyTripsView, TripCreateView (A) |
  * | S03 여행 작업 | /trips/:tripId                       | TripWorkspaceView (A)     |
  * | S04 참여자 | /trips/:tripId/members                 | TripMembersView (A)       |
  * | S05 AI 대안 | /trips/:tripId/days/:dayId/ai-plans   | AiPlanView (B)            |
@@ -20,30 +21,49 @@ import { useAuthStore } from '@/stores/auth'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    // F03 전까지 임시 홈. 내 여행(S02)이 생기면 { path: '/', redirect: '/trips' } 로 바꾼다.
+    // 로그인 후 첫 화면은 내 여행(S02)이다.
+    { path: '/', redirect: '/trips' },
     {
-      path: '/',
-      name: 'home',
-      component: () => import('@/views/HomeView.vue'),
+      path: '/trips',
+      name: 'my-trips',
+      component: () => import('@/views/MyTripsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/trips/new',
+      name: 'trip-create',
+      component: () => import('@/views/TripCreateView.vue'),
+      meta: { requiresAuth: true, ownHeader: true },
+    },
+    {
+      path: '/trips/:tripId(\\d+)',
+      name: 'trip-workspace',
+      component: () => import('@/views/TripWorkspaceView.vue'),
       meta: { requiresAuth: true },
     },
     {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, ownHeader: true },
     },
     {
       path: '/signup',
       name: 'signup',
       component: () => import('@/views/SignupView.vue'),
-      meta: { guestOnly: true },
+      meta: { guestOnly: true, ownHeader: true },
     },
     {
       path: '/me',
       name: 'my-page',
       component: () => import('@/views/MyPageView.vue'),
       meta: { requiresAuth: true },
+    },
+    // 맨 끝에 둔다. 위의 어느 경로와도 맞지 않으면 404 화면을 보여준다.
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
     },
   ],
 })

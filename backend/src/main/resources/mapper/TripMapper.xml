@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.TripDao">
+
+    <sql id="columns">
+        t.trip_id, t.mno, t.title, t.start_date, t.end_date, t.sido_code, t.budget, t.version,
+        t.created_at, t.updated_at
+    </sql>
+
+    <select id="findById" resultType="Trip">
+        SELECT <include refid="columns"/>
+        FROM trips t
+        WHERE t.trip_id = #{tripId}
+    </select>
+
+    <select id="findDetailById" resultType="TripDetailRow">
+        SELECT <include refid="columns"/>, s.sido_name
+        FROM trips t
+        JOIN sidos s ON s.sido_code = t.sido_code
+        WHERE t.trip_id = #{tripId}
+    </select>
+
+    <select id="existsById" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM trips WHERE trip_id = #{tripId})
+    </select>
+
+    <select id="findByMno" resultType="TripSummaryRow">
+        SELECT t.trip_id, t.title, t.start_date, t.end_date, s.sido_name,
+               tm.role AS my_role,
+               (SELECT COUNT(*) FROM trip_members c WHERE c.trip_id = t.trip_id) AS member_count
+        FROM trip_members tm
+        JOIN trips t ON t.trip_id = tm.trip_id
+        JOIN sidos s ON s.sido_code = t.sido_code
+        WHERE tm.mno = #{mno}
+        ORDER BY t.created_at DESC, t.trip_id DESC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="tripId">
+        INSERT INTO trips (mno, title, start_date, end_date, sido_code, budget, version)
+        VALUES (#{mno}, #{title}, #{startDate}, #{endDate}, #{sidoCode}, #{budget}, #{version})
+    </insert>
+
+    <update id="update">
+        UPDATE trips
+        SET title = #{title},
+            budget = #{budget}
+        WHERE trip_id = #{tripId}
+    </update>
+
+    <update id="updateVersion">
+        UPDATE trips
+        SET version = version + 1
+        WHERE trip_id = #{tripId}
+          AND version = #{expectedVersion}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM trips
+        WHERE trip_id = #{tripId}
+    </delete>
+</mapper>
