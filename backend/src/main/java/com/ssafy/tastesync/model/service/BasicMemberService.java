@@ -9,6 +9,8 @@ import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.model.dao.MemberDao;
 import com.ssafy.tastesync.model.dto.Member;
+import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
 import com.ssafy.tastesync.model.dto.response.MemberResponse;
@@ -50,10 +52,34 @@ public class BasicMemberService implements MemberService {
 
     @Override
     public MemberResponse getMe(Long mno) {
+        return MemberResponse.from(requireMember(mno));
+    }
+
+    @Override
+    @Transactional
+    public MemberResponse updateMe(Long mno, MemberUpdateRequest request) {
+        requireMember(mno);
+        memberDao.updateName(mno, request.name().trim());
+        return getMe(mno);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(Long mno, PasswordChangeRequest request) {
+        Member member = requireMember(mno);
+        // 저장된 값은 해시이므로 equals 가 아니라 matches 로 비교한다.
+        if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
+            throw new BusinessException(ResCode.M003);
+        }
+        memberDao.updatePassword(mno, passwordEncoder.encode(request.newPassword()));
+    }
+
+    /** 회원을 조회한다. 없으면 M002. (토큰은 유효하지만 회원이 지워진 경우) */
+    private Member requireMember(Long mno) {
         Member member = memberDao.findById(mno);
         if (member == null) {
             throw new BusinessException(ResCode.M002);
         }
-        return MemberResponse.from(member);
+        return member;
     }
 }

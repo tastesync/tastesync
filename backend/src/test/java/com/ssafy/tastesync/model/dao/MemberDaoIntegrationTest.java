@@ -39,4 +39,20 @@ class MemberDaoIntegrationTest {
         assertThat(memberDao.existsByEmail("dao-test@example.com")).isTrue();
         assertThat(memberDao.existsByEmail("none@example.com")).isFalse();
     }
+
+    @Test
+    void updateNameAndPassword_changeOnlyThatColumn() {
+        Member member = Member.newUser("dao-update@example.com", "$2a$10$oldhasholdhasholdhasholdhasholdhasholdhasholdhashold1", "이전이름");
+        memberDao.insert(member);
+        String newHash = "$2a$10$newhashnewhashnewhashnewhashnewhashnewhashnewhashnew1";
+
+        assertThat(memberDao.updateName(member.getMno(), "새이름")).isEqualTo(1);
+        assertThat(memberDao.updatePassword(member.getMno(), newHash)).isEqualTo(1);
+
+        Member found = memberDao.findById(member.getMno());
+        assertThat(found.getName()).isEqualTo("새이름");
+        assertThat(found.getPasswordHash()).isEqualTo(newHash);
+        assertThat(found.getEmail()).isEqualTo("dao-update@example.com");
+        assertThat(memberDao.updateName(-1L, "없음")).isZero();
+    }
 }

@@ -21,6 +21,7 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.model.dao.MemberDao;
 import com.ssafy.tastesync.model.dto.Member;
 import com.ssafy.tastesync.model.dto.request.LoginRequest;
+import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.response.LoginResponse;
 import com.ssafy.tastesync.security.JwtTokenProvider;
 import com.ssafy.tastesync.security.LoginMember;
@@ -73,6 +74,27 @@ class BasicAuthServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("resCode").isEqualTo(ResCode.A005);
         verify(passwordEncoder).matches(eq("password123"), anyString());
+    }
+
+    @Test
+    void login_afterPasswordChange_acceptsOnlyNewPassword() {
+        Member member = member(7L, "old-password");
+        given(memberDao.findById(7L)).willReturn(member);
+        given(memberDao.findByEmail("user@example.com")).willReturn(member);
+        // 저장되는 새 해시를 회원 객체에 반영해 DB 갱신을 흉내 낸다.
+        given(memberDao.updatePassword(eq(7L), anyString())).willAnswer(invocation -> {
+            member.setPasswordHash(invocation.getArgument(1));
+            return 1;
+        });
+        MemberService memberService = new BasicMemberService(memberDao, passwordEncoder);
+
+        memberService.changePassword(7L, new PasswordChangeRequest("old-password", "new-password"));
+
+        assertThat(authService.login(new LoginRequest("user@example.com", "new-password")).member().mno())
+                .isEqualTo(7L);
+        assertThatThrownBy(() -> authService.login(new LoginRequest("user@example.com", "old-password")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("resCode").isEqualTo(ResCode.A005);
     }
 
     private Member member(Long mno, String rawPassword) {

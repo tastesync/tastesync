@@ -3,6 +3,7 @@ package com.ssafy.tastesync.model.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,8 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.model.dao.MemberDao;
 import com.ssafy.tastesync.model.dto.Member;
 import com.ssafy.tastesync.model.dto.enums.MemberRole;
+import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
 import com.ssafy.tastesync.model.dto.response.MemberResponse;
@@ -99,6 +102,52 @@ class BasicMemberServiceTest {
         assertThatThrownBy(() -> memberService.getMe(99L))
                 .isInstanceOf(BusinessException.class)
                 .extracting("resCode").isEqualTo(ResCode.M002);
+    }
+
+    @Test
+    void updateMe_trimsNameAndReturnsUpdatedMember() {
+        Member member = savedMember(1L, "user@example.com");
+        given(memberDao.findById(1L)).willReturn(member);
+
+        memberService.updateMe(1L, new MemberUpdateRequest("  새이름 "));
+
+        verify(memberDao).updateName(1L, "새이름");
+    }
+
+    @Test
+    void updateMe_missingMember_throwsM002() {
+        given(memberDao.findById(99L)).willReturn(null);
+
+        assertThatThrownBy(() -> memberService.updateMe(99L, new MemberUpdateRequest("새이름")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("resCode").isEqualTo(ResCode.M002);
+        verify(memberDao, never()).updateName(any(), any());
+    }
+
+    @Test
+    void changePassword_correctCurrentPassword_savesNewHash() {
+        Member member = savedMember(1L, "user@example.com");
+        member.setPasswordHash(passwordEncoder.encode("old-password"));
+        given(memberDao.findById(1L)).willReturn(member);
+
+        memberService.changePassword(1L, new PasswordChangeRequest("old-password", "new-password"));
+
+        ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
+        verify(memberDao).updatePassword(eq(1L), hash.capture());
+        assertThat(passwordEncoder.matches("new-password", hash.getValue())).isTrue();
+    }
+
+    @Test
+    void changePassword_wrongCurrentPassword_throwsM003() {
+        Member member = savedMember(1L, "user@example.com");
+        member.setPasswordHash(passwordEncoder.encode("old-password"));
+        given(memberDao.findById(1L)).willReturn(member);
+
+        assertThatThrownBy(() -> memberService.changePassword(1L,
+                new PasswordChangeRequest("wrong-password", "new-password")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("resCode").isEqualTo(ResCode.M003);
+        verify(memberDao, never()).updatePassword(any(), any());
     }
 
     private Member savedMember(Long mno, String email) {

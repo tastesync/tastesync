@@ -2,13 +2,17 @@ package com.ssafy.tastesync.restcontroller;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.tastesync.common.ApiResponse;
+import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
 import com.ssafy.tastesync.model.dto.response.MemberResponse;
@@ -50,5 +54,20 @@ public class MemberController {
     @GetMapping("/me")
     public ApiResponse<MemberResponse> getMe(@AuthenticationPrincipal LoginMember loginMember) {
         return ApiResponse.success(memberService.getMe(loginMember.mno()));
+    }
+
+    @Operation(summary = "내 정보 수정", description = "이름만 바꾼다. 이메일·역할은 바꿀 수 없다.")
+    @PatchMapping("/me")
+    public ApiResponse<MemberResponse> updateMe(@AuthenticationPrincipal LoginMember loginMember,
+                                                @Valid @RequestBody MemberUpdateRequest request) {
+        return ApiResponse.success(memberService.updateMe(loginMember.mno(), request));
+    }
+
+    @Operation(summary = "비밀번호 변경", description = "현재 비밀번호가 틀리면 M003. 이미 발급한 토큰은 그대로 쓸 수 있다.")
+    @PutMapping("/me/password")
+    public ApiResponse<Void> changePassword(@AuthenticationPrincipal LoginMember loginMember,
+                                            @Valid @RequestBody PasswordChangeRequest request) {
+        memberService.changePassword(loginMember.mno(), request);
+        return ApiResponse.success();
     }
 }

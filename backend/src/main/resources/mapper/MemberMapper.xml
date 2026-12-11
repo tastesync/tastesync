@@ -26,4 +26,16 @@
         INSERT INTO members (email, password_hash, name, role)
         VALUES (#{email}, #{passwordHash}, #{name}, #{role})
     </insert>
+
+    <update id="updateName">
+        UPDATE members
+        SET name = #{name}
+        WHERE mno = #{mno}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE members
+        SET password_hash = #{passwordHash}
+        WHERE mno = #{mno}
+    </update>
 </mapper>
