@@ -5,7 +5,7 @@ import * as authApi from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * S06 내 정보. 이메일은 읽기 전용, 이름 수정과 비밀번호 변경을 따로 저장한다.
+ * S06-a 내 정보 (화면 명세서 v3). 이메일은 읽기 전용, 이름 수정과 비밀번호 변경을 따로 저장한다.
  * 비밀번호를 바꿔도 지금 토큰은 그대로 쓴다. (로그아웃하지 않는다)
  */
 const auth = useAuthStore()
@@ -48,7 +48,7 @@ async function submitName() {
   savingName.value = true
   try {
     await auth.updateMe({ name: nameForm.name.trim() })
-    nameMsg.value = '이름을 바꿨습니다.'
+    nameMsg.value = '이름을 바꿨어요'
   } catch (failure) {
     nameError.value = toMessage(failure)
   } finally {
@@ -60,7 +60,7 @@ async function submitPassword() {
   passwordMsg.value = ''
   passwordError.value = ''
   if (passwordMismatch.value) {
-    passwordError.value = '새 비밀번호 확인이 일치하지 않습니다.'
+    passwordError.value = '새 비밀번호 확인이 일치하지 않아요'
     return
   }
   savingPassword.value = true
@@ -69,7 +69,7 @@ async function submitPassword() {
       currentPassword: passwordForm.currentPassword,
       newPassword: passwordForm.newPassword,
     })
-    passwordMsg.value = '비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.'
+    passwordMsg.value = '비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 쓰세요'
     passwordForm.newPassword = ''
     passwordForm.newPasswordConfirm = ''
   } catch (failure) {
@@ -83,99 +83,193 @@ async function submitPassword() {
 
 <template>
   <main class="my-page">
-    <h1>내 정보</h1>
+    <h1 class="page-title">내 정보</h1>
 
-    <section class="card">
-      <h2>기본 정보</h2>
-      <label>
-        이메일
-        <input :value="auth.member?.email ?? ''" type="email" readonly />
-      </label>
-      <form class="form" @submit.prevent="submitName">
-        <label>
-          이름 (20자 이내)
-          <input
-            v-model="nameForm.name"
-            type="text"
-            autocomplete="nickname"
-            required
-            maxlength="20"
-          />
-        </label>
-        <p v-if="nameMsg" class="notice">{{ nameMsg }}</p>
-        <p v-if="nameError" class="error" role="alert">{{ nameError }}</p>
-        <button type="submit" :disabled="savingName">이름 저장</button>
-      </form>
-    </section>
+    <div class="grid">
+      <section class="card basic">
+        <h2 class="card-title">기본 정보</h2>
+        <div class="field">
+          <span class="label muted">이메일 · 읽기 전용</span>
+          <p class="readonly">{{ auth.member?.email ?? '' }}</p>
+        </div>
+        <form class="field" @submit.prevent="submitName">
+          <label class="label" for="my-name">이름</label>
+          <div class="inline">
+            <input
+              id="my-name"
+              v-model="nameForm.name"
+              class="field-input sm on-soft"
+              type="text"
+              autocomplete="nickname"
+              required
+              maxlength="20"
+            />
+            <button type="submit" class="btn btn-primary save" :disabled="savingName">저장</button>
+          </div>
+          <p v-if="nameMsg" class="ok-msg">{{ nameMsg }}</p>
+          <p v-if="nameError" class="error-msg" role="alert">{{ nameError }}</p>
+        </form>
+      </section>
 
-    <section class="card">
-      <h2>비밀번호 변경</h2>
-      <form class="form" @submit.prevent="submitPassword">
-        <label>
-          현재 비밀번호
-          <input
-            v-model="passwordForm.currentPassword"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
-        </label>
-        <label>
-          새 비밀번호 (8~64자)
-          <input
-            v-model="passwordForm.newPassword"
-            type="password"
-            autocomplete="new-password"
-            required
-            minlength="8"
-            maxlength="64"
-          />
-        </label>
-        <label>
-          새 비밀번호 확인
-          <input
-            v-model="passwordForm.newPasswordConfirm"
-            type="password"
-            autocomplete="new-password"
-            required
-          />
-        </label>
-        <p v-if="passwordMismatch" class="error">새 비밀번호 확인이 일치하지 않습니다.</p>
-        <p v-if="passwordMsg" class="notice">{{ passwordMsg }}</p>
-        <p v-if="passwordError" class="error" role="alert">{{ passwordError }}</p>
-        <button type="submit" :disabled="savingPassword">비밀번호 변경</button>
-      </form>
-    </section>
+      <section class="card">
+        <h2 class="card-title">비밀번호 변경</h2>
+        <form class="password-form" @submit.prevent="submitPassword">
+          <label class="field">
+            <span class="label">현재 비밀번호</span>
+            <input
+              v-model="passwordForm.currentPassword"
+              class="field-input sm on-soft"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+            <p v-if="passwordError" class="error-msg" role="alert">{{ passwordError }}</p>
+          </label>
+          <label class="field">
+            <span class="label">새 비밀번호</span>
+            <input
+              v-model="passwordForm.newPassword"
+              class="field-input sm on-soft"
+              type="password"
+              autocomplete="new-password"
+              required
+              minlength="8"
+              maxlength="64"
+              placeholder="8~64자"
+            />
+          </label>
+          <label class="field">
+            <span class="label">새 비밀번호 확인</span>
+            <input
+              v-model="passwordForm.newPasswordConfirm"
+              class="field-input sm on-soft"
+              type="password"
+              autocomplete="new-password"
+              required
+              placeholder="한 번 더 입력"
+            />
+            <p v-if="passwordMismatch" class="error-msg">새 비밀번호 확인이 일치하지 않아요</p>
+          </label>
+          <p v-if="passwordMsg" class="ok-msg">{{ passwordMsg }}</p>
+          <button type="submit" class="btn btn-primary change" :disabled="savingPassword">비밀번호 변경</button>
+        </form>
+      </section>
+    </div>
+
+    <footer class="leave">
+      <span>더 이상 취향합을 쓰지 않으시나요?</span>
+      <!-- TODO(7일차, F1308): 탈퇴 확인 창(S06-b)과 방장 여행 안내(S06-c)를 붙인다. -->
+      <button type="button" class="leave-button" disabled>회원 탈퇴</button>
+    </footer>
   </main>
 </template>
 
 <style scoped>
 .my-page {
-  max-width: 420px;
-  margin: 48px auto;
-  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1280px;
+  min-height: calc(100vh - 72px);
+  margin: 0 auto;
+  padding: 44px 96px;
 }
-.card {
-  margin-bottom: 32px;
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  align-items: start;
 }
-.form,
 .card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+  padding: 28px;
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
 }
-label {
+.card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
-input[readonly] {
-  background: #f5f5f5;
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-label);
 }
-.error {
-  color: #c62828;
+.label.muted {
+  color: var(--text-muted);
 }
-.notice {
-  color: #2e7d32;
+.readonly {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px dashed var(--line-dashed);
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--text-sub);
+}
+.inline {
+  display: flex;
+  gap: 8px;
+}
+.inline .field-input {
+  flex: 1;
+  min-width: 0;
+}
+.save {
+  height: 48px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+.password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.change {
+  height: 48px;
+}
+.error-msg,
+.ok-msg {
+  font-size: 13px;
+}
+.leave {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--text-sub);
+}
+.leave-button {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.leave-button:disabled {
+  color: var(--text-placeholder);
+  cursor: not-allowed;
+}
+@media (max-width: 960px) {
+  .my-page {
+    padding: 32px 24px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

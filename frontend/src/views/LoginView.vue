@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import AuthLayout from '@/components/common/AuthLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -23,6 +24,11 @@ function nextPath() {
   return valid ? redirect : '/'
 }
 
+/** A005 는 화면 명세서 v3 문구로 바꿔 보여준다. */
+function toMessage(failure) {
+  return failure.resCode === 'A005' ? '이메일 또는 비밀번호가 맞지 않아요' : failure.msg
+}
+
 async function submitLogin() {
   errorMsg.value = ''
   submitting.value = true
@@ -30,7 +36,7 @@ async function submitLogin() {
     await auth.login({ email: form.email.trim(), password: form.password })
     router.push(nextPath())
   } catch (failure) {
-    errorMsg.value = failure.resCode === 'C001' ? '이메일과 비밀번호를 입력하세요.' : failure.msg
+    errorMsg.value = failure.resCode === 'C001' ? '이메일과 비밀번호를 입력해주세요' : toMessage(failure)
   } finally {
     form.password = ''
     submitting.value = false
@@ -39,49 +45,100 @@ async function submitLogin() {
 </script>
 
 <template>
-  <main class="auth-page">
-    <h1>로그인</h1>
+  <!-- S01-a 로그인, S01-b 로그인 만료 안내 (화면 명세서 v3) -->
+  <AuthLayout>
+    <template v-if="route.query.expired" #banner>
+      <!-- TODO(4일차): 편집 중인 값 보관이 생기면 "작성 중이던 내용은 보관했어요" 로 바꾼다. -->
+      <p class="expired" role="status"><span class="mark">!</span>로그인이 만료됐어요. 다시 로그인해주세요</p>
+    </template>
 
-    <form class="auth-card" @submit.prevent="submitLogin">
-      <p v-if="route.query.signedUp" class="notice">가입했습니다. 로그인하세요.</p>
-      <label>
-        이메일
-        <input v-model="form.email" type="email" autocomplete="email" required maxlength="100" />
+    <h1 class="title">다시 만나서 반가워요</h1>
+    <p v-if="route.query.signedUp" class="ok-msg">가입했어요. 로그인해주세요</p>
+
+    <form class="form" @submit.prevent="submitLogin">
+      <label class="field">
+        <span class="field-label">이메일</span>
+        <input
+          v-model="form.email"
+          class="field-input"
+          type="email"
+          autocomplete="email"
+          required
+          maxlength="100"
+          placeholder="이메일"
+        />
       </label>
-      <label>
-        비밀번호
-        <input v-model="form.password" type="password" autocomplete="current-password" required />
+      <label class="field">
+        <span class="field-label">비밀번호</span>
+        <input
+          v-model="form.password"
+          class="field-input"
+          type="password"
+          autocomplete="current-password"
+          required
+          placeholder="비밀번호"
+        />
       </label>
-      <p v-if="errorMsg" class="error" role="alert">{{ errorMsg }}</p>
-      <button type="submit" :disabled="submitting">로그인</button>
-      <p class="sub">계정이 없나요? <RouterLink to="/signup">회원가입</RouterLink></p>
+      <p v-if="errorMsg" class="error-msg" role="alert">{{ errorMsg }}</p>
+      <button type="submit" class="btn btn-primary submit" :disabled="submitting">로그인</button>
     </form>
-  </main>
+
+    <p class="switch">처음이신가요? <RouterLink to="/signup">회원가입</RouterLink></p>
+  </AuthLayout>
 </template>
 
 <style scoped>
-.auth-page {
-  max-width: 360px;
-  margin: 64px auto;
-  padding: 0 16px;
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
-.auth-card {
+.form {
   display: flex;
   flex-direction: column;
+  gap: 20px;
+}
+.submit {
+  height: 56px;
+  font-size: 16px;
+}
+.switch {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-sub);
+  text-align: center;
+}
+.switch a {
+  color: var(--ink);
+  font-weight: 700;
+}
+.expired {
+  display: flex;
+  align-items: center;
   gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
 }
-label {
+.expired .mark {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.error {
-  color: #c62828;
-}
-.notice {
-  color: #2e7d32;
-}
-.sub {
-  font-size: 0.9em;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
 }
 </style>
