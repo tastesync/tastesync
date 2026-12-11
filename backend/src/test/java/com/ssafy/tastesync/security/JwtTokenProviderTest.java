@@ -23,7 +23,7 @@ class JwtTokenProviderTest {
 
     @Test
     void parse_expiredToken_throwsA002() {
-        JwtTokenProvider provider = new JwtTokenProvider(SECRET, -1);
+        JwtTokenProvider provider = new JwtTokenProvider(SECRET, -1); // 지난 시간으로 토큰 생성
         String token = provider.createAccessToken(7L, "USER");
 
         assertThatThrownBy(() -> provider.parse(token))
@@ -34,7 +34,7 @@ class JwtTokenProviderTest {
     @Test
     void parse_tamperedToken_throwsA003() {
         JwtTokenProvider provider = new JwtTokenProvider(SECRET, 60);
-        String token = provider.createAccessToken(7L, "USER") + "x";
+        String token = provider.createAccessToken(7L, "USER") + "x"; // 서명 부분을 훼손한 토큰
 
         assertThatThrownBy(() -> provider.parse(token))
                 .isInstanceOf(BusinessException.class)

@@ -3,7 +3,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * 화면은 views/*View.vue 로 만들고 여기에 등록한다. 로그인이 필요한 화면은 meta: { requiresAuth: true }.
+ * 화면은 views/*View.vue 로 만들고 여기에 등록한다.
+ * - 로그인이 필요한 화면: meta: { requiresAuth: true } → 로그인 안 했으면 /login?redirect=원래경로
+ * - 로그인 안 한 사람만 보는 화면: meta: { guestOnly: true } → 로그인했으면 / 로 보낸다
  *
  * | 화면       | 경로                                   | View (담당)               |
  * | S01 인증   | /login, /signup                        | LoginView, SignupView (A) |
@@ -11,18 +13,48 @@ import { useAuthStore } from '@/stores/auth'
  * | S03 여행 작업 | /trips/:tripId                       | TripWorkspaceView (A)     |
  * | S04 참여자 | /trips/:tripId/members                 | TripMembersView (A)       |
  * | S05 AI 대안 | /trips/:tripId/days/:dayId/ai-plans   | AiPlanView (B)            |
+ * | S06 내 정보 | /me                                    | MyPageView (A)            |
  * | S07 게시판 | /posts, /posts/:postId                 | PostListView, PostDetailView (A) |
  * | S08 글쓰기 | /posts/new, /posts/:postId/edit        | PostEditView (A)          |
  */
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [],
+  routes: [
+    // F03 전까지 임시 홈. 내 여행(S02)이 생기면 { path: '/', redirect: '/trips' } 로 바꾼다.
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('@/views/HomeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/signup',
+      name: 'signup',
+      component: () => import('@/views/SignupView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/me',
+      name: 'my-page',
+      component: () => import('@/views/MyPageView.vue'),
+      meta: { requiresAuth: true },
+    },
+  ],
 })
 
 router.beforeEach((to) => {
-  if (!to.meta.requiresAuth) return true
-  if (useAuthStore().isLoggedIn) return true
-  return { path: '/login', query: { redirect: to.fullPath } }
+  const { isLoggedIn } = useAuthStore()
+  if (to.meta.guestOnly && isLoggedIn) return { path: '/' }
+  if (to.meta.requiresAuth && !isLoggedIn) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  return true
 })
 
 export default router

@@ -1,6 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
+import * as authApi from '@/api/auth'
+
 const TOKEN_KEY = 'accessToken'
 
 /**
@@ -24,5 +26,32 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(TOKEN_KEY)
   }
 
-  return { accessToken, member, isLoggedIn, setLogin, clear }
+  /** 새로고침 뒤처럼 토큰만 있고 회원 정보가 없을 때 부른다. 토큰이 만료됐으면 http.js 가 clear() 한다. */
+  async function loadMe() {
+    if (!accessToken.value) return null
+    member.value = await authApi.getMe()
+    return member.value
+  }
+
+  async function login(credentials) {
+    const result = await authApi.login(credentials)
+    setLogin(result.accessToken, result.member)
+    return result.member
+  }
+
+  async function logout() {
+    try {
+      await authApi.logout()
+    } finally {
+      clear()
+    }
+  }
+
+  /** 이름을 바꾸고 헤더 등에 보이는 회원 정보도 함께 바꾼다. */
+  async function updateMe(form) {
+    member.value = await authApi.updateMe(form)
+    return member.value
+  }
+
+  return { accessToken, member, isLoggedIn, setLogin, clear, loadMe, login, logout, updateMe }
 })
