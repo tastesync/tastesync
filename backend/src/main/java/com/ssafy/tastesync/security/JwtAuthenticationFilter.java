@@ -34,17 +34,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith(BEARER_PREFIX)) {
+        String token = extractToken(request);
+        // 1. 토큰이 있을 때만 검증한다. (로그인·회원가입처럼 토큰이 없는 요청은 인증하지 않고 넘긴다)
+        if (token != null) {
             try {
-                LoginMember member = jwtTokenProvider.parse(header.substring(BEARER_PREFIX.length()));
+                // 2. 토큰을 검증한다. 예외 없이 claim 을 꺼냈다면 회원 정보는 신뢰할 수 있다.
+                LoginMember member = jwtTokenProvider.parse(token);
+                // 3. 인증 객체(UsernamePasswordAuthenticationToken)를 만든다. 비밀번호(credentials)는 담지 않는다.
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + member.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(member, null, authorities);
+                // 4. SecurityContextHolder 에 저장한다. 이후 Controller 는 @AuthenticationPrincipal 로 꺼낸다.
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (BusinessException e) {
+                // 여기서 바로 응답하지 않는다. 공개 API 는 잘못된 토큰이 붙어 와도 그대로 쓸 수 있어야 한다.
                 request.setAttribute(AUTH_ERROR_ATTRIBUTE, e.getResCode());
             }
         }
+        // 5. 다음 필터로 요청을 넘긴다.
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Authorization 헤더가 "Bearer " 로 시작하면 그 뒤의 토큰을, 아니면 null 을 반환한다.
+     */
+    private String extractToken(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && header.startsWith(BEARER_PREFIX)) {
+            return header.substring(BEARER_PREFIX.length());
+        }
+        return null;
     }
 }

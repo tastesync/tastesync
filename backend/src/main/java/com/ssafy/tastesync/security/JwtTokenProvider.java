@@ -41,19 +41,30 @@ public class JwtTokenProvider {
         this.validity = Duration.ofMinutes(validityMinutes);
     }
 
+    /**
+     * JWT 를 만들어 반환한다. 토큰과 비밀키는 로그로 남기지 않는다.
+     *
+     * @param mno  회원 번호. subject(토큰의 제목)에 넣는다.
+     * @param role 전역 권한(USER, ADMIN). claim(key-value 쌍)으로 넣는다. null 은 직렬화할 수 없으므로 반드시 값을 넘긴다.
+     */
     public String createAccessToken(Long mno, String role) {
         Instant now = Instant.now();
         return Jwts.builder()
-                .subject(String.valueOf(mno))
-                .claim(ROLE_CLAIM, role)
-                .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(validity)))
-                .signWith(secretKey)
-                .compact();
+                .subject(String.valueOf(mno))               // 제목 설정
+                .claim(ROLE_CLAIM, role)                    // claim(key-value 쌍) 추가
+                .issuedAt(Date.from(now))                   // 발급 시각
+                .expiration(Date.from(now.plus(validity)))  // 만료 시각 설정
+                .signWith(secretKey)                        // 비밀키로 서명 (키 길이에 맞는 HMAC-SHA 알고리즘이 정해진다)
+                .compact();                                 // 문자열로 직렬화
     }
 
     /**
-     * @throws BusinessException 만료되면 A002, 그 밖에 잘못된 토큰이면 A003
+     * 토큰을 검증하고 claim 정보로 로그인 회원을 만든다.
+     * JWS(JSON Web Signature): JSON 으로 표현된 데이터에 붙인 디지털 서명. 서명을 확인해 위·변조를 막는다.
+     *
+     * @throws BusinessException 만료되면 A002 (ExpiredJwtException: 형식은 맞지만 유효기간이 지난 경우),
+     *                           그 밖에 잘못된 토큰이면 A003 (MalformedJwtException: 형식이 잘못된 경우,
+     *                           SignatureException: 훼손되었거나 다른 키로 서명된 경우)
      */
     public LoginMember parse(String token) {
         try {
@@ -62,6 +73,7 @@ public class JwtTokenProvider {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
+            // 검증을 통과했으므로 claim 의 정보는 신뢰할 수 있다.
             return new LoginMember(Long.valueOf(claims.getSubject()), claims.get(ROLE_CLAIM, String.class));
         } catch (ExpiredJwtException e) {
             throw new BusinessException(ResCode.A002);
