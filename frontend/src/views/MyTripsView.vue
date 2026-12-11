@@ -4,21 +4,19 @@ import { RouterLink } from 'vue-router'
 
 import * as tripApi from '@/api/trip'
 import { useAuthStore } from '@/stores/auth'
-import { formatPeriod, today } from '@/utils/format'
+import { formatPeriod } from '@/utils/format'
 import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 
 /**
- * S02 내 여행 목록. 로그인 후 첫 화면이다. 만든 여행과 참여한 여행을 최신순 카드로 보여준다.
- * 초대 코드 입장은 F06 에서 붙인다.
+ * S02-a 내 여행 목록 · S02-b 빈 상태 (화면 명세서 v3). 로그인 후 첫 화면이다.
+ * 만든 여행과 참여한 여행을 최신순 카드로 보여준다.
+ * 초대 코드 입장(오른쪽 위 입력칸, 빈 상태의 "초대 코드 입력")은 F06 에서 붙인다.
  */
 const auth = useAuthStore()
 
 const trips = ref([])
 const loading = ref(true)
 const errorMsg = ref('')
-
-const todayDate = today()
-const isPast = (trip) => trip.endDate < todayDate
 
 const heading = computed(() => (auth.member ? `${auth.member.name}님의 여행` : '내 여행'))
 
@@ -35,121 +33,160 @@ onMounted(async () => {
 
 <template>
   <main class="my-trips">
-    <div class="top">
-      <div>
-        <h1>{{ heading }}</h1>
-        <p v-if="trips.length" class="sub">{{ trips.length }}개의 여행에 함께하고 있어요</p>
+    <p v-if="errorMsg" class="error-msg" role="alert">{{ errorMsg }}</p>
+
+    <section v-else-if="!loading && trips.length === 0" class="empty">
+      <div class="empty-faces" aria-hidden="true"><i /><i /><i /></div>
+      <div class="empty-text">
+        <p class="empty-title">아직 함께하는 여행이 없어요</p>
+        <p class="page-sub">여행방을 만들거나, 받은 초대 코드로 들어가보세요</p>
       </div>
-      <!-- TODO(F06): 초대 코드 8자리 입력과 입장 버튼 -->
-      <RouterLink to="/trips/new" class="primary">+ 여행방 만들기</RouterLink>
-    </div>
-
-    <p v-if="loading" class="sub">불러오는 중…</p>
-    <p v-else-if="errorMsg" class="error" role="alert">{{ errorMsg }}</p>
-
-    <section v-else-if="trips.length === 0" class="empty">
-      <p class="empty-title">아직 함께하는 여행이 없어요</p>
-      <p class="sub">여행방을 만들거나, 받은 초대 코드로 들어가보세요</p>
-      <RouterLink to="/trips/new" class="primary">여행방 만들기</RouterLink>
+      <div class="actions">
+        <RouterLink to="/trips/new" class="btn btn-primary btn-lg">여행방 만들기</RouterLink>
+        <!-- TODO(F06): 초대 코드 입력 (S02-d) -->
+      </div>
     </section>
 
-    <ul v-else class="cards">
-      <li v-for="trip in trips" :key="trip.tripId">
-        <RouterLink :to="`/trips/${trip.tripId}`" class="card" :class="{ past: isPast(trip) }">
-          <span class="badge" :class="trip.myRole.toLowerCase()">
-            {{ ROLE_LABELS[trip.myRole] }}<template v-if="isPast(trip)"> · 지난 여행</template>
-          </span>
-          <strong class="title">{{ trip.title }}</strong>
-          <span class="meta">{{ trip.sidoName }} · {{ formatPeriod(trip.startDate, trip.endDate) }}</span>
-          <span class="count">{{ trip.memberCount }} / {{ MAX_MEMBERS }}명</span>
-        </RouterLink>
-      </li>
-    </ul>
+    <template v-else-if="!loading">
+      <div class="top">
+        <div>
+          <h1 class="page-title">{{ heading }}</h1>
+          <p class="page-sub">{{ trips.length }}개의 여행에 함께하고 있어요</p>
+        </div>
+        <div class="actions">
+          <!-- TODO(F06): 초대 코드 8자리 입력칸과 입장 버튼 -->
+          <RouterLink to="/trips/new" class="btn btn-primary">+ 여행방 만들기</RouterLink>
+        </div>
+      </div>
+
+      <ul class="cards">
+        <li v-for="trip in trips" :key="trip.tripId">
+          <RouterLink :to="`/trips/${trip.tripId}`" class="card">
+            <div class="cover image-placeholder">
+              <span class="badge" :class="{ owner: trip.myRole === 'OWNER' }">{{ ROLE_LABELS[trip.myRole] }}</span>
+            </div>
+            <div class="body">
+              <strong class="title">{{ trip.title }}</strong>
+              <span class="meta">{{ trip.sidoName }} · {{ formatPeriod(trip.startDate, trip.endDate) }}</span>
+              <span class="count">{{ trip.memberCount }} / {{ MAX_MEMBERS }}명</span>
+            </div>
+          </RouterLink>
+        </li>
+      </ul>
+    </template>
   </main>
 </template>
 
 <style scoped>
 .my-trips {
-  max-width: 960px;
-  margin: 40px auto;
-  padding: 0 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px 64px;
 }
 .top {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 32px;
 }
-h1 {
-  margin: 0 0 4px;
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.sub {
-  color: #666;
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.error {
-  color: #c62828;
-}
-.primary {
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: #ff7a45;
-  color: #fff;
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
   text-decoration: none;
-  white-space: nowrap;
+  transition: transform 0.15s;
+}
+.card:hover {
+  transform: translateY(-2px);
+}
+.cover {
+  position: relative;
+  height: 160px;
+}
+.badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+.badge.owner {
+  background: var(--ink);
+  color: #fff;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+}
+.title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.meta {
+  font-size: 14px;
+  color: var(--text-sub);
+}
+.count {
+  align-self: flex-end;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
 }
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 64px 0;
+  justify-content: center;
+  gap: 24px;
+  min-height: calc(100vh - 72px - 96px);
+  text-align: center;
+}
+.empty-faces {
+  display: flex;
+}
+.empty-faces i {
+  width: 56px;
+  height: 56px;
+  border: 2px dashed var(--line-dashed);
+  border-radius: 50%;
+}
+.empty-faces i + i {
+  margin-left: -14px;
 }
 .empty-title {
-  font-weight: 700;
   margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-  list-style: none;
-  padding: 0;
-}
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border: 1px solid #e0e0e0;
-  border-radius: 12px;
-  color: inherit;
-  text-decoration: none;
-}
-.card:hover {
-  border-color: #ff7a45;
-}
-.card.past {
-  opacity: 0.6;
-}
-.badge {
-  align-self: flex-start;
-  font-size: 0.8em;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eee;
-}
-.badge.owner {
-  background: #fff1ea;
-  color: #d4380d;
-}
-.title {
-  font-size: 1.1em;
-}
-.meta,
-.count {
-  color: #666;
-  font-size: 0.9em;
+@media (max-width: 960px) {
+  .my-trips {
+    padding: 32px 24px;
+  }
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
 }
 </style>

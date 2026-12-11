@@ -28,11 +28,26 @@ export function formatPeriod(startDate, endDate) {
   return `${formatMonthDay(startDate)} ~ ${formatMonthDay(endDate)} (${countDays(startDate, endDate)}일)`
 }
 
-/** 오늘(브라우저 기준) 날짜 'YYYY-MM-DD' */
-export function today() {
-  const now = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+/** 같은 달이면 끝 날짜의 월을 뺀다. '3월 14일 ~ 17일', '12월 30일 ~ 1월 2일' */
+export function formatPeriodShort(startDate, endDate) {
+  const start = parts(startDate)
+  const end = parts(endDate)
+  const endLabel = start.year === end.year && start.month === end.month ? `${end.day}일` : formatMonthDay(endDate)
+  return `${formatMonthDay(startDate)} ~ ${endLabel}`
+}
+
+/** 시작일·종료일이 1박 이상이면 'N박 M일', 같은 날이면 '당일치기' */
+export function formatNights(startDate, endDate) {
+  const days = countDays(startDate, endDate)
+  return days === 1 ? '당일치기' : `${days - 1}박 ${days}일`
+}
+
+/** 400000 → '40만원', 425000 → '42.5만원', 5000 → '5,000원' */
+export function formatManwon(amount) {
+  if (amount == null) return ''
+  if (amount < 10_000) return `${formatWon(amount)}원`
+  const manwon = Math.round(amount / 1_000) / 10
+  return `${manwon.toLocaleString('ko-KR')}만원`
 }
 
 /** 500000 → '500,000' */
