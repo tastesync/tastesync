@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth'
  *
  * | 화면       | 경로                                   | View (담당)               |
  * | S01 인증   | /login, /signup                        | LoginView, SignupView (A) |
- * | S02 내 여행 | /trips                                 | MyTripsView (A)           |
+ * | S02 내 여행 | /trips, /trips/new                     | MyTripsView, TripCreateView (A) |
  * | S03 여행 작업 | /trips/:tripId                       | TripWorkspaceView (A)     |
  * | S04 참여자 | /trips/:tripId/members                 | TripMembersView (A)       |
  * | S05 AI 대안 | /trips/:tripId/days/:dayId/ai-plans   | AiPlanView (B)            |
@@ -20,11 +20,24 @@ import { useAuthStore } from '@/stores/auth'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    // F03 전까지 임시 홈. 내 여행(S02)이 생기면 { path: '/', redirect: '/trips' } 로 바꾼다.
+    // 로그인 후 첫 화면은 내 여행(S02)이다.
+    { path: '/', redirect: '/trips' },
     {
-      path: '/',
-      name: 'home',
-      component: () => import('@/views/HomeView.vue'),
+      path: '/trips',
+      name: 'my-trips',
+      component: () => import('@/views/MyTripsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/trips/new',
+      name: 'trip-create',
+      component: () => import('@/views/TripCreateView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/trips/:tripId(\\d+)',
+      name: 'trip-workspace',
+      component: () => import('@/views/TripWorkspaceView.vue'),
       meta: { requiresAuth: true },
     },
     {
