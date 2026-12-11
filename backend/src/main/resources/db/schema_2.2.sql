@@ -8,8 +8,8 @@
 -- =====================================================================
 SET NAMES utf8mb4;
 SET time_zone = '+09:00';
-CREATE DATABASE IF NOT EXISTS `chwihyanghap` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `chwihyanghap`;
+CREATE DATABASE IF NOT EXISTS `tastesync` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE `tastesync`;
 
 -- 기존/신규 테이블 제거 (자식 테이블부터)
 DROP TABLE IF EXISTS `posts`;
