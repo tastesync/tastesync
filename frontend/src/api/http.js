@@ -2,13 +2,15 @@ import axios from 'axios'
 
 import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
+import { isDraftable, saveDraft } from '@/utils/draft'
 
 /**
  * 서버 호출은 이 인스턴스만 쓴다. (기능별 api/{범위}.js 가 import 해서 쓴다)
  * - 성공: 응답 본문의 data.body 를 그대로 돌려준다.
  * - 실패: { status, resCode, msg, body } 형태로 reject 한다.
  * - 401(A001~A003): 토큰을 지우고 로그인 화면으로 보낸다. 토큰이 있었으면(만료) expired=1 을 붙여
- *   로그인 화면이 만료 배너(S01-b)를 띄운다. 로그인 실패(A005)는 화면이 직접 안내한다.
+ *   로그인 화면이 만료 배너(S01-b)를 띄운다. 만료로 여행 편집 저장이 실패했으면 보내려던 값을
+ *   sessionStorage 에 보관한다(utils/draft.js). 로그인 실패(A005)는 화면이 직접 안내한다.
  * - 409(T007): CONFLICT_EVENT 를 보낸다. ConflictNotice 가 받아 "최신 일정 다시 불러오기" 를 띄운다.
  * - 그 밖의 코드(M001, T008 등)는 그대로 넘겨 화면이 안내한다.
  */
@@ -46,6 +48,14 @@ http.interceptors.response.use(
       const hadToken = Boolean(auth.accessToken)
       auth.clear()
       const current = router.currentRoute.value
+      if (hadToken && isDraftable(error.config)) {
+        saveDraft({
+          routePath: current.fullPath,
+          method: error.config.method,
+          url: error.config.url,
+          body: parseBody(error.config.data),
+        })
+      }
       if (current.path !== '/login') {
         const query = { redirect: current.fullPath }
         if (hadToken) query.expired = '1'
@@ -58,5 +68,15 @@ http.interceptors.response.use(
     return Promise.reject(failure)
   },
 )
+
+/** axios 가 보낸 본문은 JSON 문자열이다. 객체로 되돌려 보관한다. */
+function parseBody(data) {
+  if (typeof data !== 'string') return data ?? null
+  try {
+    return JSON.parse(data)
+  } catch {
+    return null
+  }
+}
 
 export default http
