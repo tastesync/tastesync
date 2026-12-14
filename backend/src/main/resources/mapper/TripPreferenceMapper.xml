@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.TripPreferenceDao">
+
+    <insert id="upsert">
+        INSERT INTO trip_preferences (trip_id, mno, interest_tags)
+        VALUES (#{tripId}, #{mno}, #{interestTags}) AS new
+        ON DUPLICATE KEY UPDATE
+            interest_tags = new.interest_tags,
+            updated_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <!-- 구현·운영 산출물 7.4 (5). 같은 시각에 참여한 경우를 위해 mno 를 뒤에 더했다 -->
+    <select id="findByMembers" resultType="MemberPreferenceRow">
+        SELECT m.mno, mb.name, p.interest_tags
+        FROM trip_members m
+        JOIN members mb ON mb.mno = m.mno
+        LEFT JOIN trip_preferences p ON p.trip_id = m.trip_id AND p.mno = m.mno
+        WHERE m.trip_id = #{tripId}
+        ORDER BY m.joined_at, m.mno
+    </select>
+</mapper>
