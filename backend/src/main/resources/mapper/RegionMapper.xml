@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.RegionDao">
+
+    <select id="findSidos" resultType="Sido">
+        SELECT sido_code, sido_name
+        FROM sidos
+        ORDER BY sido_code
+    </select>
+
+    <select id="findGuguns" resultType="Gugun">
+        SELECT sido_code, gugun_code, gugun_name
+        FROM guguns
+        WHERE sido_code = #{sidoCode}
+        ORDER BY gugun_code
+    </select>
+
+    <select id="findContentTypes" resultType="ContentType">
+        SELECT content_type_id, content_type_name
+        FROM content_types
+        ORDER BY content_type_id
+    </select>
+
+    <select id="existsSido" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM sidos WHERE sido_code = #{sidoCode})
+    </select>
+
+    <select id="existsGugun" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM guguns WHERE sido_code = #{sidoCode} AND gugun_code = #{gugunCode})
+    </select>
+</mapper>
