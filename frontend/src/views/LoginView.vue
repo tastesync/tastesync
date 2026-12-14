@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import AuthLayout from '@/components/common/AuthLayout.vue'
+import { hasDraft } from '@/utils/draft'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -12,6 +13,8 @@ const router = useRouter()
 const form = reactive({ email: '', password: '' })
 const errorMsg = ref('')
 const submitting = ref(false)
+/** 만료로 저장이 실패해 편집 값을 보관했는지. (http.js 가 보관한다) */
+const draftSaved = hasDraft()
 
 /** 로그인 뒤 갈 곳. 앱 안의 경로(/로 시작, //는 제외)만 받고, 없으면 홈으로 간다. */
 function nextPath() {
@@ -48,8 +51,10 @@ async function submitLogin() {
   <!-- S01-a 로그인, S01-b 로그인 만료 안내 (화면 명세서 v3) -->
   <AuthLayout>
     <template v-if="route.query.expired" #banner>
-      <!-- TODO(4일차): 편집 중인 값 보관이 생기면 "작성 중이던 내용은 보관했어요" 로 바꾼다. -->
-      <p class="expired" role="status"><span class="mark">!</span>로그인이 만료됐어요. 다시 로그인해주세요</p>
+      <p class="expired" role="status">
+        <span class="mark">!</span>로그인이 만료됐어요.
+        {{ draftSaved ? '작성 중이던 내용은 보관했어요' : '다시 로그인해주세요' }}
+      </p>
     </template>
 
     <h1 class="title">다시 만나서 반가워요</h1>

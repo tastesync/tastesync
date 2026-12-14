@@ -15,4 +15,76 @@
         WHERE d.trip_id = #{tripId}
         ORDER BY d.day_no, i.sort_order
     </select>
+
+    <select id="findByIdAndTripId" resultType="TripItem">
+        SELECT <include refid="columns"/>
+        FROM trip_items i
+        JOIN trip_days d ON d.day_id = i.day_id
+        WHERE i.item_id = #{itemId}
+          AND d.trip_id = #{tripId}
+    </select>
+
+    <select id="findByDayId" resultType="TripItem">
+        SELECT <include refid="columns"/>
+        FROM trip_items i
+        WHERE i.day_id = #{dayId}
+        ORDER BY i.sort_order
+    </select>
+
+    <select id="findMaxSortOrder" resultType="int">
+        SELECT COALESCE(MAX(sort_order), 0)
+        FROM trip_items
+        WHERE day_id = #{dayId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="itemId" keyColumn="item_id">
+        INSERT INTO trip_items (day_id, attraction_no, kakao_place_id, place_name, address,
+                                latitude, longitude, visit_time, stay_minutes, cost, memo, sort_order)
+        VALUES (#{dayId}, #{attractionNo}, #{kakaoPlaceId}, #{placeName}, #{address},
+                #{latitude}, #{longitude}, #{visitTime}, #{stayMinutes}, #{cost}, #{memo}, #{sortOrder})
+    </insert>
+
+    <insert id="insertAll">
+        INSERT INTO trip_items (day_id, attraction_no, kakao_place_id, place_name, address,
+                                latitude, longitude, visit_time, stay_minutes, cost, memo, sort_order)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.dayId}, #{item.attractionNo}, #{item.kakaoPlaceId}, #{item.placeName}, #{item.address},
+             #{item.latitude}, #{item.longitude}, #{item.visitTime}, #{item.stayMinutes}, #{item.cost},
+             #{item.memo}, #{item.sortOrder})
+        </foreach>
+    </insert>
+
+    <update id="update">
+        UPDATE trip_items
+        SET day_id = #{dayId},
+            sort_order = #{sortOrder},
+            attraction_no = #{attractionNo},
+            kakao_place_id = #{kakaoPlaceId},
+            place_name = #{placeName},
+            address = #{address},
+            latitude = #{latitude},
+            longitude = #{longitude},
+            visit_time = #{visitTime},
+            stay_minutes = #{stayMinutes},
+            cost = #{cost},
+            memo = #{memo}
+        WHERE item_id = #{itemId}
+    </update>
+
+    <update id="updateSortOrder">
+        UPDATE trip_items
+        SET sort_order = #{sortOrder}
+        WHERE item_id = #{itemId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM trip_items
+        WHERE item_id = #{itemId}
+    </delete>
+
+    <delete id="deleteByDayId">
+        DELETE FROM trip_items
+        WHERE day_id = #{dayId}
+    </delete>
 </mapper>
