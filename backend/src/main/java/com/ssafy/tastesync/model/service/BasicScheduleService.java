@@ -21,6 +21,7 @@ import com.ssafy.tastesync.model.dto.request.ItemCreateRequest;
 import com.ssafy.tastesync.model.dto.request.ItemFields;
 import com.ssafy.tastesync.model.dto.request.ItemOrderRequest;
 import com.ssafy.tastesync.model.dto.request.ItemUpdateRequest;
+import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.DayResponse;
 import com.ssafy.tastesync.model.dto.response.ScheduleChangeResponse;
 import com.ssafy.tastesync.model.dto.response.ScheduleItem;
@@ -28,7 +29,8 @@ import com.ssafy.tastesync.model.dto.response.ScheduleItem;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 처리 순서는 모두 같다: 참여자 검사 → 일차·항목이 이 여행 것인지 검사 → 요청 값 검사 → advance → 편집.
+ * 처리 순서는 모두 같다: 참여자 검사 → 일차·항목이 이 여행 것인지 검사 → 요청 값 검사(관광지면 getReference) → advance → 편집.
+ * 그래서 없는 관광지(G001)나 잘못된 값(C001)이면 version 이 오르지 않는다.
  * 한 일차의 sort_order 는 항상 1부터 빈틈없이 이어지게 유지한다.
  */
 @Service
@@ -41,19 +43,20 @@ public class BasicScheduleService implements ScheduleService {
     private final TripAccessService tripAccessService;
     private final TripVersionService tripVersionService;
     private final DayResponseAssembler dayResponseAssembler;
+    private final AttractionService attractionService;
 
     @Override
     @Transactional
     public ScheduleChangeResponse create(Long mno, Long tripId, Long dayId, ItemCreateRequest request) {
         tripAccessService.requireMember(tripId, mno);
         TripDay day = tripAccessService.requireDay(tripId, dayId);
-        checkFields(request);
+        AttractionReference attraction = checkFields(request);
         long version = tripVersionService.advance(tripId, request.expectedVersion());
 
         TripItem item = new TripItem();
         item.setDayId(dayId);
         item.setSortOrder(tripItemDao.findMaxSortOrder(dayId) + 1);
-        copyFields(request, item);
+        copyFields(request, attraction, item);
         tripItemDao.insert(item);
 
         return new ScheduleChangeResponse(version, List.of(dayResponse(day)));
@@ -67,14 +70,14 @@ public class BasicScheduleService implements ScheduleService {
         TripDay fromDay = tripDayDao.findById(item.getDayId());
         boolean moving = request.dayId() != null && !request.dayId().equals(item.getDayId());
         TripDay toDay = moving ? tripAccessService.requireDay(tripId, request.dayId()) : fromDay;
-        checkFields(request);
+        AttractionReference attraction = checkFields(request);
         long version = tripVersionService.advance(tripId, request.expectedVersion());
 
         if (moving) {
             item.setDayId(toDay.getDayId());
             item.setSortOrder(tripItemDao.findMaxSortOrder(toDay.getDayId()) + 1);
         }
-        copyFields(request, item);
+        copyFields(request, attraction, item);
         tripItemDao.update(item);
 
         if (!moving) {
@@ -146,13 +149,15 @@ public class BasicScheduleService implements ScheduleService {
     }
 
     /**
-     * 직접 입력한 항목은 장소명이 꼭 있어야 하고, 좌표는 둘 다 있거나 둘 다 없어야 한다. 어기면 C001.
-     * TODO(4일차 연동): 관광지 항목은 B 의 AttractionService.getReference 로 장소명·주소·좌표를 채우고,
-     *  체류 시간·비용이 비어 있으면 기본값으로 채운다. 연동 전까지는 관광지 항목을 받지 않는다(G001).
+     * 관광지 항목이면 B 의 기준 정보를 돌려준다. 없는 관광지면 G001, 카카오 장소 ID 를 함께 보내면 C001.
+     * 직접 입력한 항목이면 null 을 돌려준다. 이때 장소명이 꼭 있어야 하고, 좌표는 둘 다 있거나 둘 다 없어야 한다. 어기면 C001.
      */
-    private void checkFields(ItemFields fields) {
+    private AttractionReference checkFields(ItemFields fields) {
         if (fields.attractionNo() != null) {
-            throw new BusinessException(ResCode.G001);
+            if (!isBlank(fields.kakaoPlaceId())) {
+                throw new BusinessException(ResCode.C001);
+            }
+            return attractionService.getReference(fields.attractionNo());
         }
         if (isBlank(fields.placeName())) {
             throw new BusinessException(ResCode.C001);
@@ -160,19 +165,35 @@ public class BasicScheduleService implements ScheduleService {
         if ((fields.latitude() == null) != (fields.longitude() == null)) {
             throw new BusinessException(ResCode.C001);
         }
+        return null;
     }
 
-    /** 요청 값을 항목에 옮긴다. 글자는 앞뒤 공백을 지우고, 빈 글자는 null 로 저장한다. */
-    private static void copyFields(ItemFields fields, TripItem item) {
-        item.setAttractionNo(fields.attractionNo());
-        item.setKakaoPlaceId(trimToNull(fields.kakaoPlaceId()));
-        item.setPlaceName(fields.placeName().trim());
-        item.setAddress(trimToNull(fields.address()));
-        item.setLatitude(fields.latitude());
-        item.setLongitude(fields.longitude());
+    /**
+     * 요청 값을 항목에 옮긴다. 글자는 앞뒤 공백을 지우고, 빈 글자는 null 로 저장한다.
+     * 관광지 항목은 화면이 보낸 장소명·주소·좌표를 쓰지 않고 관광지 값으로 채운다.
+     * 체류 시간·비용은 요청 값을 먼저 쓰고, 비어 있으면 관광지 기본값을 쓴다(시범 지역 밖이면 기본값도 null).
+     */
+    private static void copyFields(ItemFields fields, AttractionReference attraction, TripItem item) {
+        if (attraction == null) {
+            item.setAttractionNo(null);
+            item.setKakaoPlaceId(trimToNull(fields.kakaoPlaceId()));
+            item.setPlaceName(fields.placeName().trim());
+            item.setAddress(trimToNull(fields.address()));
+            item.setLatitude(fields.latitude());
+            item.setLongitude(fields.longitude());
+            item.setStayMinutes(fields.stayMinutes());
+            item.setCost(fields.cost());
+        } else {
+            item.setAttractionNo(attraction.attractionNo());
+            item.setKakaoPlaceId(null);
+            item.setPlaceName(attraction.placeName());
+            item.setAddress(attraction.address());
+            item.setLatitude(attraction.latitude());
+            item.setLongitude(attraction.longitude());
+            item.setStayMinutes(fields.stayMinutes() != null ? fields.stayMinutes() : attraction.defaultStayMinutes());
+            item.setCost(fields.cost() != null ? fields.cost() : attraction.estimatedCost());
+        }
         item.setVisitTime(fields.visitTime());
-        item.setStayMinutes(fields.stayMinutes());
-        item.setCost(fields.cost());
         item.setMemo(trimToNull(fields.memo()));
     }
 

@@ -187,6 +187,30 @@ class ScheduleServiceIntegrationTest {
                 .containsExactly("다른 일차");
     }
 
+    @Test
+    void create_attraction_savesReferenceValuesWithDefaults() {
+        jdbcTemplate.update("INSERT IGNORE INTO guguns (sido_code, gugun_code, gugun_name) VALUES (?, ?, ?)", SIDO_CODE, 4, "서귀포시");
+        jdbcTemplate.update("INSERT IGNORE INTO content_types (content_type_id, content_type_name) VALUES (?, ?)", 12, "관광지");
+        jdbcTemplate.update("""
+                INSERT INTO attractions (title, content_type_id, sido_code, gugun_code, address, latitude, longitude,
+                                         default_stay_minutes, estimated_cost)
+                VALUES ('성산일출봉', 12, ?, 4, '제주특별자치도 서귀포시 성산읍', 33.45806, 126.94250, 90, 5000)
+                """, SIDO_CODE);
+        Long attractionNo = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+
+        scheduleService.create(owner.getMno(), trip.getTripId(), day1.getDayId(),
+                new ItemCreateRequest(0L, attractionNo, null, "화면이 보낸 이름", null,
+                        null, null, LocalTime.of(7, 0), null, null, null));
+
+        TripItem saved = tripItemDao.findByDayId(day1.getDayId()).get(0);
+        assertThat(saved.getAttractionNo()).isEqualTo(attractionNo);
+        assertThat(saved.getPlaceName()).isEqualTo("성산일출봉");
+        assertThat(saved.getAddress()).isEqualTo("제주특별자치도 서귀포시 성산읍");
+        assertThat(saved.getLatitude()).isEqualByComparingTo("33.45806");
+        assertThat(saved.getStayMinutes()).isEqualTo(90);
+        assertThat(saved.getCost()).isEqualTo(5000);
+    }
+
     private ScheduleChangeResponse add(TripDay day, String placeName, long expectedVersion) {
         return scheduleService.create(owner.getMno(), trip.getTripId(), day.getDayId(),
                 new ItemCreateRequest(expectedVersion, null, null, placeName, null,

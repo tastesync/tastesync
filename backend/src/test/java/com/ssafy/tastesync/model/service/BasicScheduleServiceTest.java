@@ -34,6 +34,8 @@ import com.ssafy.tastesync.model.dto.TripDay;
 import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.request.ItemCreateRequest;
 import com.ssafy.tastesync.model.dto.request.ItemOrderRequest;
+import com.ssafy.tastesync.model.dto.request.ItemUpdateRequest;
+import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.ScheduleChangeResponse;
 
 /**
@@ -45,6 +47,7 @@ class BasicScheduleServiceTest {
     private static final Long MNO = 1L;
     private static final Long TRIP_ID = 10L;
     private static final Long DAY_ID = 100L;
+    private static final Long ATTRACTION_NO = 69483L;
 
     @Mock
     private TripDayDao tripDayDao;
@@ -54,13 +57,15 @@ class BasicScheduleServiceTest {
     private TripAccessService tripAccessService;
     @Mock
     private TripVersionService tripVersionService;
+    @Mock
+    private AttractionService attractionService;
 
     private BasicScheduleService scheduleService;
 
     @BeforeEach
     void setUp() {
         scheduleService = new BasicScheduleService(tripDayDao, tripItemDao, tripAccessService, tripVersionService,
-                new DayResponseAssembler());
+                new DayResponseAssembler(), attractionService);
     }
 
     @Test
@@ -117,12 +122,91 @@ class BasicScheduleServiceTest {
     }
 
     @Test
-    void create_attractionBeforeIntegration_throwsG001() {
+    void create_unknownAttraction_throwsG001WithoutAdvance() {
         given(tripAccessService.requireDay(TRIP_ID, DAY_ID)).willReturn(day());
-        ItemCreateRequest request = new ItemCreateRequest(3L, 125266L, null, null, null,
+        willThrow(new BusinessException(ResCode.G001)).given(attractionService).getReference(ATTRACTION_NO);
+
+        assertCode(() -> scheduleService.create(MNO, TRIP_ID, DAY_ID, attractionRequest(null, null)), ResCode.G001);
+        verify(tripVersionService, never()).advance(anyLong(), anyLong());
+    }
+
+    @Test
+    void create_attraction_fillsPlaceFromReference() {
+        givenAttraction(new AttractionReference(ATTRACTION_NO, "성산일출봉", "제주 서귀포시 성산읍",
+                new BigDecimal("33.4580"), new BigDecimal("126.9425"), 90, 5000));
+        // 화면이 다른 장소명·주소·좌표를 보내도 관광지 값으로 채운다
+        ItemCreateRequest request = new ItemCreateRequest(3L, ATTRACTION_NO, null, "바꾼 이름", "바꾼 주소",
+                new BigDecimal("37.5"), new BigDecimal("127.0"), LocalTime.of(9, 0), null, null, " 메모 ");
+
+        scheduleService.create(MNO, TRIP_ID, DAY_ID, request);
+
+        TripItem item = insertedItem();
+        assertThat(item.getAttractionNo()).isEqualTo(ATTRACTION_NO);
+        assertThat(item.getPlaceName()).isEqualTo("성산일출봉");
+        assertThat(item.getAddress()).isEqualTo("제주 서귀포시 성산읍");
+        assertThat(item.getLatitude()).isEqualByComparingTo("33.4580");
+        assertThat(item.getLongitude()).isEqualByComparingTo("126.9425");
+        assertThat(item.getStayMinutes()).isEqualTo(90);
+        assertThat(item.getCost()).isEqualTo(5000);
+        assertThat(item.getVisitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(item.getMemo()).isEqualTo("메모");
+    }
+
+    @Test
+    void create_attractionWithStayAndCost_keepsRequestValues() {
+        givenAttraction(new AttractionReference(ATTRACTION_NO, "성산일출봉", null, null, null, 90, 5000));
+
+        scheduleService.create(MNO, TRIP_ID, DAY_ID, attractionRequest(30, 0));
+
+        TripItem item = insertedItem();
+        assertThat(item.getStayMinutes()).isEqualTo(30);
+        assertThat(item.getCost()).isZero();
+    }
+
+    @Test
+    void create_attractionOutsidePilot_leavesStayAndCostNull() {
+        givenAttraction(new AttractionReference(ATTRACTION_NO, "경복궁", "서울 종로구",
+                new BigDecimal("37.5796"), new BigDecimal("126.9770"), null, null));
+
+        scheduleService.create(MNO, TRIP_ID, DAY_ID, attractionRequest(null, null));
+
+        TripItem item = insertedItem();
+        assertThat(item.getStayMinutes()).isNull();
+        assertThat(item.getCost()).isNull();
+    }
+
+    @Test
+    void create_attractionWithKakaoPlaceId_throwsC001WithoutLookup() {
+        given(tripAccessService.requireDay(TRIP_ID, DAY_ID)).willReturn(day());
+        ItemCreateRequest request = new ItemCreateRequest(3L, ATTRACTION_NO, "8155563", null, null,
                 null, null, null, null, null, null);
 
-        assertCode(() -> scheduleService.create(MNO, TRIP_ID, DAY_ID, request), ResCode.G001);
+        assertCode(() -> scheduleService.create(MNO, TRIP_ID, DAY_ID, request), ResCode.C001);
+        verify(attractionService, never()).getReference(anyLong());
+        verify(tripVersionService, never()).advance(anyLong(), anyLong());
+    }
+
+    @Test
+    void update_attractionToCustom_clearsAttractionNo() {
+        TripItem saved = new TripItem();
+        saved.setItemId(7L);
+        saved.setDayId(DAY_ID);
+        saved.setSortOrder(1);
+        saved.setAttractionNo(ATTRACTION_NO);
+        saved.setPlaceName("성산일출봉");
+        given(tripItemDao.findByIdAndTripId(7L, TRIP_ID)).willReturn(saved);
+        given(tripDayDao.findById(DAY_ID)).willReturn(day());
+        given(tripVersionService.advance(TRIP_ID, 3L)).willReturn(4L);
+        ItemUpdateRequest request = new ItemUpdateRequest(3L, null, null, null, "동네 카페", null,
+                null, null, null, null, null, null);
+
+        scheduleService.update(MNO, TRIP_ID, 7L, request);
+
+        ArgumentCaptor<TripItem> item = ArgumentCaptor.forClass(TripItem.class);
+        verify(tripItemDao).update(item.capture());
+        assertThat(item.getValue().getAttractionNo()).isNull();
+        assertThat(item.getValue().getPlaceName()).isEqualTo("동네 카페");
+        verify(attractionService, never()).getReference(anyLong());
     }
 
     @Test
@@ -208,6 +292,23 @@ class BasicScheduleServiceTest {
     private static ItemCreateRequest createRequest(String placeName) {
         return new ItemCreateRequest(3L, null, null, placeName, null, new BigDecimal("33.45806"),
                 new BigDecimal("126.94250"), LocalTime.of(9, 30), 90, 5000, " ");
+    }
+
+    private void givenAttraction(AttractionReference reference) {
+        given(tripAccessService.requireDay(TRIP_ID, DAY_ID)).willReturn(day());
+        given(attractionService.getReference(ATTRACTION_NO)).willReturn(reference);
+        given(tripVersionService.advance(TRIP_ID, 3L)).willReturn(4L);
+        given(tripItemDao.findMaxSortOrder(DAY_ID)).willReturn(0);
+    }
+
+    private TripItem insertedItem() {
+        ArgumentCaptor<TripItem> item = ArgumentCaptor.forClass(TripItem.class);
+        verify(tripItemDao).insert(item.capture());
+        return item.getValue();
+    }
+
+    private static ItemCreateRequest attractionRequest(Integer stayMinutes, Integer cost) {
+        return new ItemCreateRequest(3L, ATTRACTION_NO, null, null, null, null, null, null, stayMinutes, cost, null);
     }
 
     private static ItemOrderRequest orderRequest(Long... itemIds) {

@@ -39,7 +39,7 @@ public class ScheduleController {
 
     @Operation(summary = "항목 추가",
             description = "그 일차의 마지막 순서로 넣는다. 다른 여행의 일차 T002, 장소명 없음·좌표 하나만 C001. "
-                    + "관광지 항목은 4일차 연동 전까지 G001")
+                    + "관광지 항목은 장소명·주소·좌표를 관광지 값으로 채우고, 없는 관광지 G001·카카오 장소 ID 를 함께 보내면 C001")
     @PostMapping("/days/{dayId}/items")
     public ApiResponse<ScheduleChangeResponse> create(@AuthenticationPrincipal LoginMember loginMember,
                                                       @PathVariable Long tripId, @PathVariable Long dayId,
