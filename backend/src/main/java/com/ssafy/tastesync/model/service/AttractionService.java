@@ -3,10 +3,12 @@ package com.ssafy.tastesync.model.service;
 import com.ssafy.tastesync.common.PageResponse;
 import com.ssafy.tastesync.model.dto.request.AttractionSearchRequest;
 import com.ssafy.tastesync.model.dto.response.AttractionDetailResponse;
+import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.AttractionSummaryResponse;
 
 /**
  * F02 관광지 조회 (설계 그림 3-15). 로그인 없이 쓴다.
+ * A 를 호출하지 않는다 (A 의 일정 편집이 getReference 를 부르므로 순환 참조를 막는다).
  */
 public interface AttractionService {
 
@@ -21,4 +23,10 @@ public interface AttractionService {
      * @throws com.ssafy.tastesync.common.BusinessException 없는 관광지면 G001
      */
     AttractionDetailResponse getDetail(Long attractionNo);
+
+    /**
+     * 일정 저장에 쓸 장소명·주소·좌표·기본 체류 시간·추정 비용. (A 제공용)
+     * @throws com.ssafy.tastesync.common.BusinessException 없는 관광지면 G001
+     */
+    AttractionReference getReference(Long attractionNo);
 }

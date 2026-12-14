@@ -13,6 +13,7 @@ import com.ssafy.tastesync.model.dao.RegionDao;
 import com.ssafy.tastesync.model.dto.Attraction;
 import com.ssafy.tastesync.model.dto.request.AttractionSearchRequest;
 import com.ssafy.tastesync.model.dto.response.AttractionDetailResponse;
+import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.AttractionSummaryResponse;
 import com.ssafy.tastesync.model.service.tourapi.TourApiClient;
 
@@ -62,6 +63,11 @@ public class BasicAttractionService implements AttractionService {
             fillOverview(attraction);
         }
         return AttractionDetailResponse.from(attraction);
+    }
+
+    @Override
+    public AttractionReference getReference(Long attractionNo) {
+        return AttractionReference.from(requireAttraction(attractionNo));
     }
 
     /**
