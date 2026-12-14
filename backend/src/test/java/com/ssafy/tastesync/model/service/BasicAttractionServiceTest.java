@@ -234,7 +234,7 @@ class BasicAttractionServiceTest {
         assertThat(ref.address()).isEqualTo("제주특별자치도 제주시 애월읍");
         assertThat(ref.latitude()).isEqualByComparingTo("33.36");
         assertThat(ref.defaultStayMinutes()).isEqualTo(90);
-        assertThat(ref.estimatedCost()).isEqualTo(5000L);
+        assertThat(ref.estimatedCost()).isEqualTo(5000);
     }
 
     @Test
