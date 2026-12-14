@@ -66,8 +66,8 @@ UPDATE `attractions`
    SET `interest_tags` = CASE
          WHEN `title` REGEXP '해수욕장|해변|해안|바다|포구|등대|해녀|섬|우도|마라도|가파도|비양도|차귀도' THEN 'SEA'
          WHEN `title` REGEXP '유적|유허|사적|성지|향교|읍성|진성|봉수|연대|4[.·]3|민속|역사|고택|생가|추사|관덕정|삼성혈|항몽|절터|사지|사찰|사$' THEN 'HISTORY'
-         WHEN `title` REGEXP '미술관|박물관|갤러리|뮤지엄|아트|예술|공연|극장|전시|문화' THEN 'CULTURE'
-         WHEN `title` REGEXP '체험|승마|레일바이크|카트|짚라인|미로|테마파크' THEN 'ACTIVITY'
+         WHEN `title` REGEXP '미술관|박물관|갤러리|뮤지엄|아트|예술|공연|극장|전시|문화' THEN 'CULTURE_ART'
+         WHEN `title` REGEXP '체험|승마|레일바이크|카트|짚라인|미로|테마파크' THEN 'LEPORTS'
          WHEN `title` REGEXP '야경|야시장|야간|별빛|불빛|천문대|별자리' THEN 'NIGHT_VIEW'
          WHEN `title` REGEXP '시장|아울렛|면세|쇼핑|오일장' THEN 'SHOPPING'
          ELSE 'NATURE' END
@@ -76,13 +76,13 @@ UPDATE `attractions`
 -- 3-3. 나머지 유형은 유형 기본 태그
 UPDATE `attractions`
    SET `interest_tags` = CASE `content_type_id`
-         WHEN 14 THEN 'CULTURE' WHEN 28 THEN 'ACTIVITY' WHEN 38 THEN 'SHOPPING' WHEN 39 THEN 'FOOD' END
+         WHEN 14 THEN 'CULTURE_ART' WHEN 28 THEN 'LEPORTS' WHEN 38 THEN 'SHOPPING' WHEN 39 THEN 'RESTAURANT' END
  WHERE `sido_code` = 39 AND `content_type_id` IN (14, 28, 38, 39) AND `interest_tags` IS NULL;
 
 -- 문화시설 중 역사 성격이 뚜렷한 곳
 UPDATE `attractions`
    SET `interest_tags` = 'HISTORY'
- WHERE `sido_code` = 39 AND `content_type_id` = 14 AND `interest_tags` = 'CULTURE'
+ WHERE `sido_code` = 39 AND `content_type_id` = 14 AND `interest_tags` = 'CULTURE_ART'
    AND `title` REGEXP '4[.·]3|역사|민속|기념관|유적|향교|추사|항몽';
 
 -- ---------------------------------------------------------------------
@@ -107,9 +107,9 @@ UPDATE `attractions` SET `interest_tags` = CONCAT(`interest_tags`, ',HISTORY')
    AND CHAR_LENGTH(`interest_tags`) - CHAR_LENGTH(REPLACE(`interest_tags`, ',', '')) < 2
    AND `title` REGEXP '유적|유허|사적|성지|향교|읍성|진성|봉수|4[.·]3|민속|역사|고택|생가|추사|관덕정|삼성혈|항몽|절터';
 
-UPDATE `attractions` SET `interest_tags` = CONCAT(`interest_tags`, ',ACTIVITY')
+UPDATE `attractions` SET `interest_tags` = CONCAT(`interest_tags`, ',LEPORTS')
  WHERE `sido_code` = 39 AND `content_type_id` IN (12, 14) AND `interest_tags` IS NOT NULL
-   AND NOT FIND_IN_SET('ACTIVITY', `interest_tags`)
+   AND NOT FIND_IN_SET('LEPORTS', `interest_tags`)
    AND CHAR_LENGTH(`interest_tags`) - CHAR_LENGTH(REPLACE(`interest_tags`, ',', '')) < 2
    AND `title` REGEXP '체험|승마|레일바이크|카트|짚라인|미로|테마파크';
 
