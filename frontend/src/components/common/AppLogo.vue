@@ -1,14 +1,17 @@
 <script setup>
 import { RouterLink } from 'vue-router'
+
+// compact: 이름 없이 "합" 표시만 보여준다. (S03 여행 작업 화면의 상단 바)
+defineProps({ compact: { type: Boolean, default: false } })
 </script>
 
 <!-- 로고 (화면 명세서 v3): 검은 사각형의 "합" 과 세 가지 색 점, 그 옆의 "취향합". 누르면 첫 화면으로 간다. -->
 <template>
-  <RouterLink to="/" class="brand">
+  <RouterLink to="/" class="brand" :aria-label="compact ? '취향합 첫 화면' : undefined">
     <span class="mark" aria-hidden="true">
       합<span class="dots"><i class="coral" /><i class="green" /><i class="blue" /></span>
     </span>
-    <span class="brand-name">취향합</span>
+    <span v-if="!compact" class="brand-name">취향합</span>
   </RouterLink>
 </template>
 

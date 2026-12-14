@@ -39,7 +39,7 @@ const router = createRouter({
       path: '/trips/:tripId(\\d+)',
       name: 'trip-workspace',
       component: () => import('@/views/TripWorkspaceView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, ownHeader: true },
     },
     {
       path: '/login',
