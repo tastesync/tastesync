@@ -1,0 +1,116 @@
+package com.ssafy.tastesync.model.service.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.net.SocketTimeoutException;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import com.ssafy.tastesync.common.BusinessException;
+import com.ssafy.tastesync.common.ResCode;
+import com.ssafy.tastesync.config.AiProperties;
+import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class ExternalAiGatewayTest {
+
+    private static final String URL = "https://gms.example/v1/responses";
+    private static final String KEY = "test-key";
+    private static final String MODEL_JSON = "{\\\"options\\\":[{\\\"title\\\":\\\"바다\\\",\\\"reason\\\":\\\"이유\\\","
+            + "\\\"items\\\":[{\\\"attractionNo\\\":101,\\\"visitTime\\\":\\\"09:00\\\",\\\"stayMinutes\\\":60}]}]}";
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+    private MockRestServiceServer server;
+    private ExternalAiGateway gateway;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        gateway = new ExternalAiGateway(new AiProperties(20, 30, 1, 30, 5, URL, KEY, "gpt-6-luna"), jsonMapper, builder);
+    }
+
+    @Test
+    void generate_responsesApiOutputText_parsed() {
+        server.expect(requestTo(URL)).andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer " + KEY))
+                .andRespond(withSuccess("{\"output_text\":\"" + MODEL_JSON + "\"}", MediaType.APPLICATION_JSON));
+
+        AiPlanResult result = gateway.generate(AiTestData.input(5));
+
+        assertThat(result.options()).hasSize(1);
+        assertThat(result.options().getFirst().items().getFirst().attractionNo()).isEqualTo(101L);
+        server.verify();
+    }
+
+    @Test
+    void generate_responsesApiOutputContent_parsed() {
+        String body = "{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\""
+                + MODEL_JSON + "\"}]}]}";
+        server.expect(requestTo(URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThat(gateway.generate(AiTestData.input(5)).options().getFirst().title()).isEqualTo("바다");
+    }
+
+    @Test
+    void generate_requestHasOnlyCandidatesAndPreferences() {
+        server.expect(requestTo(URL))
+                .andExpect(request -> {
+                    String sent = ((MockClientHttpRequest) request).getBodyAsString();
+                    assertThat(sent).contains("\"model\":\"gpt-6-luna\"", "장소101", "SEA");
+                    assertThat(sent).doesNotContain("mno", "email", "이메일");
+                })
+                .andRespond(withSuccess("{\"output_text\":\"" + MODEL_JSON + "\"}", MediaType.APPLICATION_JSON));
+
+        gateway.generate(AiTestData.input(5));
+        server.verify();
+    }
+
+    @Test
+    void generate_brokenJson_I002() {
+        server.expect(requestTo(URL)).andRespond(withSuccess("{\"output_text\":\"일정입니다 {\"}", MediaType.APPLICATION_JSON));
+
+        assertResCode(ResCode.I002);
+    }
+
+    @Test
+    void generate_noModelOutput_I002() {
+        server.expect(requestTo(URL)).andRespond(withSuccess("{\"output\":[]}", MediaType.APPLICATION_JSON));
+
+        assertResCode(ResCode.I002);
+    }
+
+    @Test
+    void generate_serverError_I001() {
+        server.expect(requestTo(URL)).andRespond(withServerError());
+
+        assertResCode(ResCode.I001);
+    }
+
+    @Test
+    void generate_timeout_I003() {
+        server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("read timed out")));
+
+        assertResCode(ResCode.I003);
+    }
+
+    private void assertResCode(ResCode expected) {
+        assertThatThrownBy(() -> gateway.generate(AiTestData.input(5)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(expected))
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain(KEY));
+    }
+}
