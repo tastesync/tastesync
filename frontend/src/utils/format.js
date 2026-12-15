@@ -54,3 +54,36 @@ export function formatManwon(amount) {
 export function formatWon(amount) {
   return amount == null ? '' : amount.toLocaleString('ko-KR')
 }
+
+/** '2026-03-15' → '3.15' */
+export function formatMonthDayDot(date) {
+  const { month, day } = parts(date)
+  return `${month}.${day}`
+}
+
+/** 90 → '1시간 30분', 60 → '1시간', 50 → '50분' */
+export function formatDuration(minutes) {
+  if (minutes == null) return ''
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) return `${rest}분`
+  return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`
+}
+
+/** 일정 항목 한 줄 요약. '09:30 · 1시간 30분 · 무료', 비용이 없으면 '비용 미입력' */
+export function formatItemMeta(item) {
+  const cost = item.cost == null ? '비용 미입력' : item.cost === 0 ? '무료' : `${formatWon(item.cost)}원`
+  return [item.visitTime ?? '시각 미정', item.stayMinutes != null ? formatDuration(item.stayMinutes) : null, cost]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/**
+ * 받침에 맞는 목적격 조사. '성산일출봉' → '을', '카페' → '를'.
+ * 한글로 끝나지 않으면(숫자, 영문, 괄호 등) '을(를)' 을 돌려준다.
+ */
+export function objectParticle(word) {
+  const code = (word ?? '').charCodeAt(word.length - 1) - 0xac00
+  if (Number.isNaN(code) || code < 0 || code > 11171) return '을(를)'
+  return code % 28 === 0 ? '를' : '을'
+}
