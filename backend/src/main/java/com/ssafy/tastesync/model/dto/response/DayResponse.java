@@ -8,8 +8,9 @@ import java.util.List;
  *
  * @param totalCost      비용을 아는 항목만 더한 1인 기준 합계(원)
  * @param hasUnknownCost 비용이 비어 있는 항목이 하나라도 있으면 true
+ * @param validation     B 의 일정 검진 결과. issues[].itemOrder 는 items[].sortOrder 와 같은 값이고,
+ *                       하루 전체 문제(DAY_TOO_LONG)는 itemOrder 가 null 이다.
  */
-// TODO(4일차 연동): B 의 ValidationResult 가 정해지면 validation 필드를 붙인다.
 public record DayResponse(Long dayId, Integer dayNo, LocalDate date, List<ItemResponse> items,
-                          int totalCost, boolean hasUnknownCost) {
+                          int totalCost, boolean hasUnknownCost, ValidationResult validation) {
 }

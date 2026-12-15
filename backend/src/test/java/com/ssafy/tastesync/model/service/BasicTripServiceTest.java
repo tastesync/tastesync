@@ -25,6 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
+import com.ssafy.tastesync.model.dto.response.ValidationResult;
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.TripPolicyProperties;
@@ -68,7 +70,7 @@ class BasicTripServiceTest {
     @BeforeEach
     void setUp() {
         tripService = new BasicTripService(tripDao, tripDayDao, tripMemberDao, tripItemDao, tripAccessService,
-                tripVersionService, new DayResponseAssembler(), new TripPolicyProperties(6, 24, 8, 10));
+                tripVersionService, new DayResponseAssembler(items -> new ValidationResult(ValidationStatus.PASS, List.of())), new TripPolicyProperties(6, 24, 8, 10));
     }
 
     @Test
