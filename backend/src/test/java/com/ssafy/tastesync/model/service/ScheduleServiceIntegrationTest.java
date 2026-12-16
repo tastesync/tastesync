@@ -1,6 +1,7 @@
 package com.ssafy.tastesync.model.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,6 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.tastesync.model.dto.enums.RuleCode;
+import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
+import com.ssafy.tastesync.model.dto.response.ValidationIssue;
 import com.ssafy.tastesync.model.dao.MemberDao;
 import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dao.TripDayDao;
@@ -97,6 +101,17 @@ class ScheduleServiceIntegrationTest {
         assertThat(day.totalCost()).isEqualTo(15000);
         assertThat(day.items().get(0).visitTime()).isEqualTo(LocalTime.of(9, 30));
         assertThat(tripDao.findById(trip.getTripId()).getVersion()).isEqualTo(3L);
+    }
+
+    @Test
+    void create_sameVisitTime_responseCarriesOverlapValidation() {
+        add(day1, "A", 0L);
+        ScheduleChangeResponse response = add(day1, "B", 1L);
+
+        DayResponse day = response.days().get(0);
+        assertThat(day.validation().status()).isEqualTo(ValidationStatus.HAS_ERRORS);
+        assertThat(day.validation().issues()).extracting(ValidationIssue::ruleCode, ValidationIssue::itemOrder)
+                .containsExactly(tuple(RuleCode.TIME_OVERLAP, 2));
     }
 
     @Test

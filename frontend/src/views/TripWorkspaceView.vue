@@ -29,10 +29,11 @@ import {
  * - 일정 편집 응답의 version 으로 바꿔 보관하고, 응답에 온 일차만 바꿔 그린다.
  * - version 충돌(T007)은 ConflictNotice 배너가 띄운다. 창의 입력값은 지우지 않는다.
  * - 로그인이 만료돼 저장하지 못한 값(utils/draft.js)이 있으면 다시 로그인한 뒤 그 창을 다시 열어 채운다.
+ * - 검진(F09): 일차마다 응답의 validation 으로 칩 표시(✓/!), "통과"·"문제 N건", 항목별 이유를 그린다.
+ *   issues[].itemOrder 는 항목의 sortOrder 와 같고, null 이면 하루 전체 문제라 목록 위에 따로 보여 준다.
  *
  * B 담당과 맞물린 곳 (연동 후 채운다)
  * - 관광지 검색의 관심 분야 칩: 검색 API 에 관심 분야 조건이 생기면 유형 선택 대신 넣는다.
- * - 검진 배지("통과", "문제 N건")와 항목별 이유: DayResponse 에 B 의 검진 결과가 붙으면 표시한다.
  * - "이 날 AI 대안 받기"(방장만): B 의 S05 화면이 생기면 /trips/:tripId/days/:dayId/ai-plans 로 연결한다.
  */
 const route = useRoute()
@@ -327,6 +328,28 @@ const dayStayMinutes = computed(() =>
 const unknownCostCount = computed(
   () => (selectedDay.value?.items ?? []).filter((item) => item.cost == null).length,
 )
+
+// ---------- 검진(F09) ----------
+const issuesOf = (day) => day?.validation?.issues ?? []
+/** 검진 상태 → 표시 종류. pass(✓), warning·error(!) */
+const STATUS_KIND = { PASS: 'pass', HAS_WARNINGS: 'warning', HAS_ERRORS: 'error' }
+/** 일차 칩 표시: 항목이 없는 날은 표시하지 않는다. */
+const dayMark = (day) => (day.items.length ? (STATUS_KIND[day.validation?.status] ?? null) : null)
+const dayIssues = computed(() => issuesOf(selectedDay.value).filter((issue) => issue.itemOrder == null))
+/** sortOrder → 그 항목의 문제 목록. 끌어서 옮기는 중에도 저장된 순서 기준으로 찾는다. */
+const issuesByOrder = computed(() => {
+  const map = new Map()
+  for (const issue of issuesOf(selectedDay.value)) {
+    if (issue.itemOrder == null) continue
+    map.set(issue.itemOrder, [...(map.get(issue.itemOrder) ?? []), issue])
+  }
+  return map
+})
+const validationLabel = computed(() => {
+  const validation = selectedDay.value?.validation
+  if (!validation) return ''
+  return validation.status === 'PASS' ? '통과' : `문제 ${validation.issues.length}건`
+})
 </script>
 
 <template>
@@ -397,14 +420,34 @@ const unknownCostCount = computed(
             @click="selectedDayId = day.dayId"
           >
             {{ day.dayNo }}일차<template v-if="day.dayId === selectedDayId"> · {{ formatMonthDayDot(day.date) }}</template>
+            <span
+              v-if="dayMark(day)"
+              class="chip-mark"
+              :class="dayMark(day)"
+              :title="dayMark(day) === 'pass' ? '검진 통과' : '검진 문제 있음'"
+            ><span aria-hidden="true">{{ dayMark(day) === 'pass' ? '✓' : '!' }}</span><span class="sr-only">{{
+              dayMark(day) === 'pass' ? '검진 통과' : '검진 문제 있음'
+            }}</span></span>
           </button>
         </div>
 
         <template v-if="selectedDay">
           <div class="day-summary">
             <span>{{ formatMonthDay(selectedDay.date) }} · 장소 {{ selectedDay.items.length }}곳</span>
-            <span v-if="dayStayMinutes">하루 {{ formatDuration(dayStayMinutes) }}</span>
+            <span class="summary-right">
+              <span
+                v-if="validationLabel"
+                class="check-badge"
+                :class="STATUS_KIND[selectedDay.validation.status]"
+              >{{ validationLabel }}</span>
+              <span v-if="dayStayMinutes">하루 {{ formatDuration(dayStayMinutes) }}</span>
+            </span>
           </div>
+          <ul v-if="dayIssues.length" class="day-issues">
+            <li v-for="issue in dayIssues" :key="issue.ruleCode" :class="issue.severity === 'ERROR' ? 'error' : 'warning'">
+              ! {{ issue.message }}
+            </li>
+          </ul>
 
           <ol v-if="listItems.length" class="items">
             <li
@@ -427,6 +470,14 @@ const unknownCostCount = computed(
                 </strong>
                 <span class="item-meta">{{ formatItemMeta(item) }}</span>
                 <p v-if="item.memo" class="memo">{{ item.memo }}</p>
+                <p
+                  v-for="issue in issuesByOrder.get(item.sortOrder) ?? []"
+                  :key="issue.ruleCode"
+                  class="item-issue"
+                  :class="issue.severity === 'ERROR' ? 'error' : 'warning'"
+                >
+                  ! {{ issue.message }}
+                </p>
               </div>
               <button type="button" class="item-more" :aria-label="`${item.placeName} 수정`" @click="openEdit(item)">⋯</button>
             </li>
@@ -733,13 +784,87 @@ const unknownCostCount = computed(
   color: #fff;
   font-weight: 700;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.chip-mark {
+  font-size: 12px;
+  font-weight: 800;
+}
+.chip-mark.pass {
+  color: var(--validation-pass);
+}
+.chip-mark.warning {
+  color: var(--validation-warning);
+}
+.chip-mark.error {
+  color: var(--validation-error);
+}
 .day-summary {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   color: var(--text-sub);
+}
+.summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.check-badge {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+.check-badge.pass {
+  background: var(--validation-pass-soft);
+  color: var(--validation-pass);
+}
+.check-badge.warning {
+  background: var(--validation-warning-soft);
+  color: var(--validation-warning);
+}
+.check-badge.error {
+  background: var(--validation-error-soft);
+  color: var(--validation-error);
+}
+.day-issues {
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.item-issue {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.day-issues .error,
+.item-issue.error {
+  color: var(--validation-error);
+}
+.day-issues .warning,
+.item-issue.warning {
+  color: var(--validation-warning);
+}
+.item-issue.error {
+  background: var(--validation-error-soft);
+}
+.item-issue.warning {
+  background: var(--validation-warning-soft);
 }
 .items,
 .map-items {
