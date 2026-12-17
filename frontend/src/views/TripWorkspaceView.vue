@@ -10,6 +10,7 @@ import ModalDialog from '@/components/common/ModalDialog.vue'
 import AttractionSearchPanel from '@/components/trip/AttractionSearchPanel.vue'
 import ItemFormDialog from '@/components/trip/ItemFormDialog.vue'
 import TripMap from '@/components/trip/TripMap.vue'
+import ValidationBadge from '@/components/validation/ValidationBadge.vue'
 import { dayColor, hasCoords } from '@/utils/dayColors'
 import { takeDraft } from '@/utils/draft'
 import {
@@ -29,12 +30,12 @@ import {
  * - 일정 편집 응답의 version 으로 바꿔 보관하고, 응답에 온 일차만 바꿔 그린다.
  * - version 충돌(T007)은 ConflictNotice 배너가 띄운다. 창의 입력값은 지우지 않는다.
  * - 로그인이 만료돼 저장하지 못한 값(utils/draft.js)이 있으면 다시 로그인한 뒤 그 창을 다시 열어 채운다.
- * - 검진(F09): 일차마다 응답의 validation 으로 칩 표시(✓/!), "통과"·"문제 N건", 항목별 이유를 그린다.
+ * - 검진(F09): 일차마다 응답의 validation 으로 칩 표시(✓/!), "통과"·"문제 N건"(B 의 ValidationBadge), 항목별 이유를 그린다.
  *   issues[].itemOrder 는 항목의 sortOrder 와 같고, null 이면 하루 전체 문제라 목록 위에 따로 보여 준다.
  *
  * B 담당과 맞물린 곳 (연동 후 채운다)
  * - 관광지 검색의 관심 분야 칩: 검색 API 에 관심 분야 조건이 생기면 유형 선택 대신 넣는다.
- * - "이 날 AI 대안 받기"(방장만): B 의 S05 화면이 생기면 /trips/:tripId/days/:dayId/ai-plans 로 연결한다.
+ * - "이 날 AI 대안 받기"(방장만): B 의 S05 화면 /trips/:tripId/days/:dayId/ai-plans 로 간다. (6일차 B 가 연결)
  */
 const route = useRoute()
 const router = useRouter()
@@ -345,11 +346,6 @@ const issuesByOrder = computed(() => {
   }
   return map
 })
-const validationLabel = computed(() => {
-  const validation = selectedDay.value?.validation
-  if (!validation) return ''
-  return validation.status === 'PASS' ? '통과' : `문제 ${validation.issues.length}건`
-})
 </script>
 
 <template>
@@ -435,11 +431,7 @@ const validationLabel = computed(() => {
           <div class="day-summary">
             <span>{{ formatMonthDay(selectedDay.date) }} · 장소 {{ selectedDay.items.length }}곳</span>
             <span class="summary-right">
-              <span
-                v-if="validationLabel"
-                class="check-badge"
-                :class="STATUS_KIND[selectedDay.validation.status]"
-              >{{ validationLabel }}</span>
+              <ValidationBadge :validation="selectedDay.validation" compact />
               <span v-if="dayStayMinutes">하루 {{ formatDuration(dayStayMinutes) }}</span>
             </span>
           </div>
@@ -495,7 +487,12 @@ const validationLabel = computed(() => {
             </div>
             <div class="footer-actions">
               <button type="button" class="btn btn-secondary" @click="openCreate()">+ 직접 추가</button>
-              <button v-if="isOwner" type="button" class="btn btn-primary ai" disabled title="AI 대안 화면(S05)은 준비 중이에요">
+              <button
+                v-if="isOwner"
+                type="button"
+                class="btn btn-primary ai"
+                @click="router.push(`/trips/${trip.tripId}/days/${selectedDay.dayId}/ai-plans`)"
+              >
                 이 날 AI 대안 받기
               </button>
             </div>
@@ -818,24 +815,6 @@ const validationLabel = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.check-badge {
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 700;
-}
-.check-badge.pass {
-  background: var(--validation-pass-soft);
-  color: var(--validation-pass);
-}
-.check-badge.warning {
-  background: var(--validation-warning-soft);
-  color: var(--validation-warning);
-}
-.check-badge.error {
-  background: var(--validation-error-soft);
-  color: var(--validation-error);
 }
 .day-issues {
   margin: 0;
