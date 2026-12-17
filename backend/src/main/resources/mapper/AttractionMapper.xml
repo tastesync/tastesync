@@ -57,4 +57,41 @@
         WHERE attraction_no = #{attractionNo}
           AND (overview IS NULL OR overview = '')
     </update>
+
+    <!-- F14 동기화 -->
+    <select id="findByContentId" resultType="Attraction">
+        SELECT <include refid="columns"/>
+        FROM attractions
+        WHERE content_id = #{contentId}
+    </select>
+
+    <insert id="insertFromApi" useGeneratedKeys="true" keyProperty="attractionNo">
+        INSERT INTO attractions (content_id, title, content_type_id, sido_code, gugun_code, address,
+                                 latitude, longitude, first_image1, lcls_systm1, lcls_systm2, lcls_systm3,
+                                 interest_tags, tag_source, synced_at)
+        VALUES (#{contentId}, #{title}, #{contentTypeId}, #{sidoCode}, #{gugunCode}, #{address},
+                #{latitude}, #{longitude}, #{firstImage1}, #{lclsSystm1}, #{lclsSystm2}, #{lclsSystm3},
+                #{interestTags}, 'AUTO', #{syncedAt})
+    </insert>
+
+    <update id="updateFromApi">
+        UPDATE attractions
+        SET title = #{title},
+            content_type_id = #{contentTypeId},
+            <if test="sidoCode != null and gugunCode != null">
+            sido_code = #{sidoCode},
+            gugun_code = #{gugunCode},
+            </if>
+            address = #{address},
+            latitude = #{latitude},
+            longitude = #{longitude},
+            first_image1 = #{firstImage1},
+            lcls_systm1 = #{lclsSystm1},
+            lcls_systm2 = #{lclsSystm2},
+            lcls_systm3 = #{lclsSystm3},
+            interest_tags = CASE WHEN tag_source = 'MANUAL' THEN interest_tags ELSE #{interestTags} END,
+            tag_source = CASE WHEN tag_source = 'MANUAL' THEN 'MANUAL' ELSE 'AUTO' END,
+            synced_at = #{syncedAt}
+        WHERE content_id = #{contentId}
+    </update>
 </mapper>
