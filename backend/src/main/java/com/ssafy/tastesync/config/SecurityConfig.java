@@ -58,6 +58,8 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_ANY).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
+                        // 관리자 API 는 members.role 이 ADMIN 인 회원만. 아니면 A004(403) (명세 인증, F14)
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 // 인증·인가 실패 응답은 SecurityErrorHandler 한 곳에서 만든다.
                 .exceptionHandling(handler -> handler

@@ -49,6 +49,15 @@ ai:
   api-key: ${AI_API_KEY:}
   model: ${AI_MODEL:}
 
+# 한국관광공사 국문 관광정보 (F14, 구현·운영 2.4). service-key 가 비어 있으면 FakeTourApiClient 를 쓴다.
+tour-api:
+  base-url: https://apis.data.go.kr/B551011/KorService2
+  service-key: ${TOUR_API_KEY:}
+  mobile-app: tastesync
+  num-of-rows: 100
+  timeout-seconds: 5
+  scheduled-sido-codes: ${TOUR_SCHEDULED_SIDO_CODES:39}   # 39 = 제주
+
 validation:
   average-speed-kmh: 30
   max-daily-stay-hours: 12
