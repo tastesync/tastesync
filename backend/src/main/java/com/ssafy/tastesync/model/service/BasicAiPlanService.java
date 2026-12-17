@@ -3,6 +3,7 @@ package com.ssafy.tastesync.model.service;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +19,7 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dto.Trip;
+import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.dto.response.AiPlanResponse;
 import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.PlanOption;
@@ -77,7 +79,7 @@ public class BasicAiPlanService implements AiPlanService {
         Map<Long, Candidate> candidates = candidateSet.candidates().stream()
                 .collect(Collectors.toMap(Candidate::attractionNo, Function.identity()));
         List<PlanOption> plans = result.options().stream()
-                .map(option -> toPlan(option, fillItems(option, candidates)))
+                .map(option -> toPlan(option, fillItems(option, candidates), candidates))
                 .toList();
         return new AiPlanResponse(trip.getVersion(), plans);
     }
@@ -146,11 +148,18 @@ public class BasicAiPlanService implements AiPlanService {
         return items;
     }
 
-    /** 비용이 있는 항목만 더하고, 없는 항목이 있으면 hasUnknownCost (A 의 DayResponseAssembler 와 같은 규칙). */
-    private PlanOption toPlan(AiOption option, List<ScheduleItem> items) {
+    /**
+     * 비용이 있는 항목만 더하고, 없는 항목이 있으면 hasUnknownCost (A 의 DayResponseAssembler 와 같은 규칙).
+     * 항목 태그는 후보 값으로 채운다 (6일차 안건 P7. 추가 조회 없음).
+     */
+    private PlanOption toPlan(AiOption option, List<ScheduleItem> items, Map<Long, Candidate> candidates) {
         int totalCost = items.stream().map(ScheduleItem::cost).filter(Objects::nonNull).mapToInt(Integer::intValue).sum();
         boolean hasUnknownCost = items.stream().anyMatch(item -> item.cost() == null);
+        Map<Long, List<InterestTag>> itemTags = new LinkedHashMap<>();
+        for (ScheduleItem item : items) {
+            itemTags.put(item.attractionNo(), candidates.get(item.attractionNo()).interestTags());
+        }
         return new PlanOption(option.title(), option.reason(), items, totalCost, hasUnknownCost,
-                validationService.validateDay(items));
+                validationService.validateDay(items), itemTags);
     }
 }
