@@ -73,7 +73,7 @@ class BasicPreferenceServiceTest {
         assertThat(captor.getValue().getMno()).isEqualTo(MNO);
         assertThat(captor.getValue().getInterestTags()).isEqualTo("CAFE,SEA");
         verify(tripAccessService).requireMember(TRIP_ID, MNO);
-        assertThat(saved).isEqualTo(new MemberPreferenceResponse("방장", List.of(InterestTag.CAFE, InterestTag.SEA), true));
+        assertThat(saved).isEqualTo(new MemberPreferenceResponse(MNO, "방장", List.of(InterestTag.CAFE, InterestTag.SEA), true));
     }
 
     @Test
@@ -113,6 +113,7 @@ class BasicPreferenceServiceTest {
 
         verify(tripAccessService).requireMember(TRIP_ID, MNO);
         assertThat(all).extracting(MemberPreferenceResponse::submitted).containsExactly(true, false);
+        assertThat(all).extracting(MemberPreferenceResponse::mno).containsExactly(MNO, 2L);
         assertThat(all.get(1).name()).isEqualTo("참여자");
         assertThat(all.get(1).interestTags()).isEmpty();
     }
