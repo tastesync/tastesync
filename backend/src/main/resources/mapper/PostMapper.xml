@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.PostDao">
+
+    <sql id="searchCondition">
+        WHERE p.deleted_at IS NULL
+        <if test="keyword != null">AND p.title LIKE CONCAT('%', #{keyword}, '%')</if>
+    </sql>
+
+    <!-- 목록에는 본문과 스냅샷을 읽지 않는다. 같은 시각의 글은 번호로 순서를 정한다. -->
+    <select id="findPage" resultType="PostSummaryRow">
+        SELECT p.post_id, p.title, m.name AS author_name, p.image_path,
+               p.trip_snapshot IS NOT NULL AS has_trip, p.created_at
+        FROM posts p
+        JOIN members m ON m.mno = p.mno
+        <include refid="searchCondition"/>
+        ORDER BY p.created_at DESC, p.post_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM posts p
+        <include refid="searchCondition"/>
+    </select>
+
+    <select id="findDetail" resultType="PostDetailRow">
+        SELECT p.post_id, p.title, p.content, p.mno AS author_mno, m.name AS author_name,
+               p.image_path, p.trip_snapshot, p.created_at, p.updated_at
+        FROM posts p
+        JOIN members m ON m.mno = p.mno
+        WHERE p.post_id = #{postId}
+          AND p.deleted_at IS NULL
+    </select>
+
+    <select id="lockById" resultType="Post">
+        SELECT post_id, mno, title, content, image_path, trip_snapshot, created_at, updated_at, deleted_at
+        FROM posts
+        WHERE post_id = #{postId}
+          AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="postId">
+        INSERT INTO posts (mno, title, content, image_path, trip_snapshot)
+        VALUES (#{mno}, #{title}, #{content}, #{imagePath}, #{tripSnapshot})
+    </insert>
+
+    <update id="update">
+        UPDATE posts
+        SET title = #{title},
+            content = #{content},
+            image_path = #{imagePath},
+            trip_snapshot = #{tripSnapshot}
+        WHERE post_id = #{postId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDelete">
+        UPDATE posts
+        SET deleted_at = CURRENT_TIMESTAMP,
+            image_path = NULL
+        WHERE post_id = #{postId}
+          AND deleted_at IS NULL
+    </update>
+</mapper>
