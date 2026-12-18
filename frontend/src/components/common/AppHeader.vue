@@ -39,9 +39,9 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOnOutside))
   <header class="app-header">
     <div class="left">
       <AppLogo />
-      <nav v-if="auth.isLoggedIn" class="menu">
-        <RouterLink to="/trips" :class="{ active: isActive('/trips') }">내 여행</RouterLink>
-        <!-- 게시판(S07)은 F13 에서 만든다. 그 전에는 404 화면이 보인다. -->
+      <nav class="menu">
+        <RouterLink v-if="auth.isLoggedIn" to="/trips" :class="{ active: isActive('/trips') }">내 여행</RouterLink>
+        <!-- 게시판은 로그인하지 않아도 볼 수 있다. -->
         <RouterLink to="/posts" :class="{ active: isActive('/posts') }">게시판</RouterLink>
       </nav>
     </div>

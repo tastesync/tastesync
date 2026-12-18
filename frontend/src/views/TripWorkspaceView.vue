@@ -549,6 +549,10 @@ const issuesByOrder = computed(() => {
           </li>
         </ol>
         <p v-else class="map-empty">이 날은 아직 일정이 없어요</p>
+        <div v-if="isOwner" class="share">
+          <RouterLink :to="{ path: '/posts/new', query: { tripId: trip.tripId } }" class="btn btn-primary">게시판에 공유</RouterLink>
+          <span>방장에게만 보여요</span>
+        </div>
       </section>
       <section class="map-panel">
         <TripMap :days="trip.days" :selected-day-id="selectedDayId" mode="all" />
@@ -1038,6 +1042,18 @@ const issuesByOrder = computed(() => {
   gap: 14px;
   padding: 13px 0;
   border-bottom: 1px solid var(--line);
+}
+.share {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding: 18px 24px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
 }
 .map-empty {
   margin: 24px;
