@@ -53,6 +53,8 @@ public enum ResCode {
     // 관광지·지역
     G001(HttpStatus.NOT_FOUND, "관광지가 없습니다."),
     G002(HttpStatus.BAD_REQUEST, "존재하지 않는 지역 코드입니다."),
+    G003(HttpStatus.BAD_GATEWAY, "관광공사 API 오류가 발생했습니다."),
+    G004(HttpStatus.CONFLICT, "같은 시도의 관광지 동기화가 실행 중입니다."),
 
     // AI·검진
     I001(HttpStatus.BAD_GATEWAY, "AI 서비스 오류가 발생했습니다."),

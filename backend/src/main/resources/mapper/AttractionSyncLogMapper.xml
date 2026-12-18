@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.AttractionSyncLogDao">
+
+    <sql id="columns">
+        sync_id, sido_code, requested_by, status, started_at, finished_at,
+        fetched_count, inserted_count, updated_count, skipped_count, error_message
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="syncId">
+        INSERT INTO attraction_sync_logs (sido_code, requested_by, status, started_at)
+        VALUES (#{sidoCode}, #{requestedBy}, 'RUNNING', #{startedAt})
+    </insert>
+
+    <update id="finish">
+        UPDATE attraction_sync_logs
+        SET status = #{status},
+            finished_at = #{finishedAt},
+            fetched_count = #{fetchedCount},
+            inserted_count = #{insertedCount},
+            updated_count = #{updatedCount},
+            skipped_count = #{skippedCount},
+            error_message = #{errorMessage}
+        WHERE sync_id = #{syncId}
+    </update>
+
+    <select id="existsRunning" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM attraction_sync_logs
+            WHERE sido_code = #{sidoCode}
+              AND status = 'RUNNING'
+              AND started_at &gt; NOW() - INTERVAL #{staleMinutes} MINUTE
+        )
+    </select>
+
+    <update id="failStale">
+        UPDATE attraction_sync_logs
+        SET status = 'FAILED',
+            finished_at = NOW(),
+            error_message = #{message}
+        WHERE status = 'RUNNING'
+          AND started_at &lt;= NOW() - INTERVAL #{staleMinutes} MINUTE
+    </update>
+
+    <select id="findLastSuccessAt" resultType="java.time.LocalDateTime">
+        SELECT MAX(started_at)
+        FROM attraction_sync_logs
+        WHERE sido_code = #{sidoCode}
+          AND status = 'SUCCESS'
+    </select>
+
+    <select id="findRecent" resultType="AttractionSyncLog">
+        SELECT <include refid="columns"/>
+        FROM attraction_sync_logs
+        ORDER BY started_at DESC, sync_id DESC
+        LIMIT #{size}
+    </select>
+</mapper>

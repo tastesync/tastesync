@@ -109,6 +109,9 @@ class BasicAiPlanServiceTest {
         assertThat(response.plans().get(1).totalCost()).isEqualTo(20000);
         assertThat(response.plans().get(1).hasUnknownCost()).isTrue();
         assertThat(first.validation()).isEqualTo(PASS);
+        assertThat(first.itemTags()).containsOnlyKeys(101L, 102L, 103L, 104L);
+        assertThat(first.itemTags().get(101L)).containsExactly(InterestTag.SEA);
+        assertThat(response.plans().get(1).itemTags().keySet()).containsExactly(105L, 106L, 107L, 108L, 110L);
         verify(validationService, times(2)).validateDay(any());
         verify(aiCallLimiter).acquire(MNO);
     }
