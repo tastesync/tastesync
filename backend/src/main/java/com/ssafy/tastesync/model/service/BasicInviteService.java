@@ -7,6 +7,7 @@ import java.util.Locale;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.tastesync.common.BusinessException;
@@ -66,9 +67,11 @@ public class BasicInviteService implements InviteService {
     /**
      * 노션 F06 의 처리 순서(코드 확인 → 이미 참여 → 잠금 후 인원 → 등록)와 결과는 같다.
      * 다만 같은 회원이 동시에 두 번 보내도 한 번만 들어가도록 "이미 참여" 확인을 잠금 뒤에 한다.
+     * READ_COMMITTED: MySQL 기본(REPEATABLE READ)이면 잠금을 기다린 뒤에도 코드를 읽은 시점의 참여자를 보게 되어
+     * 동시에 들어온 사람이 정원을 넘길 수 있다.
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TripJoinResponse join(Long mno, String rawCode) {
         TripInvite invite = findUsableInvite(rawCode);
         Long tripId = invite.getTripId();
