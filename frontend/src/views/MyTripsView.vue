@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import * as tripApi from '@/api/trip'
+import InviteJoinDialog from '@/components/trip/InviteJoinDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formatPeriod } from '@/utils/format'
 import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
@@ -10,13 +11,14 @@ import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 /**
  * S02-a 내 여행 목록 · S02-b 빈 상태 (화면 명세서 v3). 로그인 후 첫 화면이다.
  * 만든 여행과 참여한 여행을 최신순 카드로 보여준다.
- * 초대 코드 입장(오른쪽 위 입력칸, 빈 상태의 "초대 코드 입력")은 F06 에서 붙인다.
+ * 초대 코드 입장(S02-d·e)은 오른쪽 위 버튼과 빈 상태의 "초대 코드 입력"으로 창을 연다(InviteJoinDialog).
  */
 const auth = useAuthStore()
 
 const trips = ref([])
 const loading = ref(true)
 const errorMsg = ref('')
+const joinOpen = ref(false)
 
 const heading = computed(() => (auth.member ? `${auth.member.name}님의 여행` : '내 여행'))
 
@@ -43,7 +45,7 @@ onMounted(async () => {
       </div>
       <div class="actions">
         <RouterLink to="/trips/new" class="btn btn-primary btn-lg">여행방 만들기</RouterLink>
-        <!-- TODO(F06): 초대 코드 입력 (S02-d) -->
+        <button type="button" class="btn btn-secondary btn-lg" @click="joinOpen = true">초대 코드 입력</button>
       </div>
     </section>
 
@@ -54,7 +56,7 @@ onMounted(async () => {
           <p class="page-sub">{{ trips.length }}개의 여행에 함께하고 있어요</p>
         </div>
         <div class="actions">
-          <!-- TODO(F06): 초대 코드 8자리 입력칸과 입장 버튼 -->
+          <button type="button" class="btn btn-secondary" @click="joinOpen = true">초대 코드 8자리 입장</button>
           <RouterLink to="/trips/new" class="btn btn-primary">+ 여행방 만들기</RouterLink>
         </div>
       </div>
@@ -74,6 +76,8 @@ onMounted(async () => {
         </li>
       </ul>
     </template>
+
+    <InviteJoinDialog v-if="joinOpen" @close="joinOpen = false" />
   </main>
 </template>
 

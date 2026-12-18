@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import * as inviteApi from '@/api/invite'
 import * as tripApi from '@/api/trip'
 import { countDays, formatManwon, formatNights, formatPeriodShort } from '@/utils/format'
 import { MAX_MEMBERS, MAX_TRIP_DAYS, REGIONS } from '@/utils/tripPolicy'
@@ -59,7 +60,10 @@ async function submitTrip() {
       sidoCode: form.sidoCode,
       budget: budgetNumber.value,
     })
-    router.push(`/trips/${tripId}`)
+    // 만든 뒤 바로 초대 코드를 받아 참여자 화면(S04)에서 보여 준다. 발급이 실패해도 여행은 이미 만들어졌으니
+    // 참여자 화면으로 가고, 거기서 다시 발급할 수 있다.
+    await inviteApi.issue(tripId).catch(() => null)
+    router.push(`/trips/${tripId}/members`)
   } catch (failure) {
     errorMsg.value = toMessage(failure)
   } finally {
