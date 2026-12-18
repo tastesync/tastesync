@@ -18,4 +18,7 @@ public interface TripMemberDao {
     List<TripMemberRow> findByTripId(Long tripId);
 
     int insert(TripMember member);
+
+    /** 방장을 포함한 참여 인원. */
+    int countByTripId(Long tripId);
 }

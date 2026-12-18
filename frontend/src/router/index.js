@@ -44,6 +44,12 @@ const router = createRouter({
       meta: { requiresAuth: true, ownHeader: true },
     },
     {
+      path: '/trips/:tripId(\\d+)/members',
+      name: 'trip-members',
+      component: () => import('@/views/TripMembersView.vue'),
+      meta: { requiresAuth: true, ownHeader: true },
+    },
+    {
       path: '/trips/:tripId(\\d+)/days/:dayId(\\d+)/ai-plans',
       name: 'ai-plan',
       component: () => import('@/views/AiPlanView.vue'),

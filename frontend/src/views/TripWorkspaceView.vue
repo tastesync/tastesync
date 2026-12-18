@@ -377,8 +377,12 @@ const issuesByOrder = computed(() => {
             지도
           </button>
         </div>
-        <!-- 참여자 화면(S04)은 F06 에서 만들고 여기서 연결한다. -->
-        <div class="avatars" :title="trip.members.map((member) => member.name).join(', ')">
+        <RouterLink
+          :to="`/trips/${trip.tripId}/members`"
+          class="avatars"
+          :title="trip.members.map((member) => member.name).join(', ')"
+          :aria-label="`참여자 ${trip.members.length}명 · 초대 코드 보기`"
+        >
           <span
             v-for="(member, index) in avatars"
             :key="member.mno"
@@ -388,7 +392,7 @@ const issuesByOrder = computed(() => {
             {{ member.name.charAt(0) }}
           </span>
           <span v-if="moreMembers" class="avatar more">+{{ moreMembers }}</span>
-        </div>
+        </RouterLink>
         <div v-if="isOwner" ref="menuRoot" class="menu-root">
           <button type="button" class="more-button" aria-label="여행 메뉴" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
             ⋯
@@ -676,6 +680,7 @@ const issuesByOrder = computed(() => {
 }
 .avatars {
   display: flex;
+  text-decoration: none;
 }
 .avatar {
   display: flex;
