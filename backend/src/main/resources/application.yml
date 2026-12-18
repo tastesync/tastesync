@@ -19,6 +19,11 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
+server:
+  tomcat:
+    # 제한을 넘는 사진도 이만큼은 끝까지 받고 버린다. 기본값(2MB)이면 F002 응답을 보내기 전에 연결이 끊긴다.
+    max-swallow-size: 30MB
+
 mybatis:
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.ssafy.tastesync.model.dto
