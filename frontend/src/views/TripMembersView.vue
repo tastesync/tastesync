@@ -1,25 +1,30 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import * as attractionApi from '@/api/attraction'
 import * as inviteApi from '@/api/invite'
 import * as preferenceApi from '@/api/preference'
 import * as tripApi from '@/api/trip'
 import ModalDialog from '@/components/common/ModalDialog.vue'
+import PreferencePanel from '@/components/preference/PreferencePanel.vue'
+import { useAuthStore } from '@/stores/auth'
 import { formatPeriodShort } from '@/utils/format'
 import { formatRemaining } from '@/utils/inviteCode'
 import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 
 /**
- * S04-a~c 참여자 화면 (화면 명세서 v3). /trips/:tripId/members
- * - 참여자 목록과 관심 분야 입력 여부. 선호는 B 의 GET /preferences 로 읽기만 한다.
- *   관심 분야 고르기(S04-d)는 B 가 붙인다. 그 전까지 "내 관심 분야 수정"은 막아 둔다.
+ * S04 참여자 화면 (화면 명세서 v3). /trips/:tripId/members
+ * - 참여자 목록과 관심 분야 입력 여부. 선호는 B 의 GET /preferences 로 읽는다.
+ * - 관심 분야 고르기(S04-d): ?edit=preference 가 붙으면 목록 대신 B 의 PreferencePanel 을 보여 준다.
+ *   저장하면 목록으로 돌아와 내 줄만 바꿔 그린다.
  * - 초대 코드: 참여자 모두 보고 복사할 수 있다. 새 코드 발급은 방장만(S04-b 확인 창).
  *   만료된 코드는 "만료됨"으로 보여 준다(S04-c). 남은 시간은 1분마다 다시 계산한다.
  * - 초대·참여는 version 을 바꾸지 않으므로 여기서는 version 을 다루지 않는다.
  */
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const tripId = computed(() => Number(route.params.tripId))
 
 const trip = ref(null)
@@ -38,6 +43,9 @@ let toastTimer = null
 
 const AVATAR_COLORS = ['var(--accent-coral)', 'var(--accent-green)', 'var(--accent-blue)']
 
+const membersPath = computed(() => `/trips/${tripId.value}/members`)
+const editing = computed(() => route.query.edit === 'preference')
+
 const isOwner = computed(() => trip.value?.myRole === 'OWNER')
 const invite = computed(() => trip.value?.invite ?? null)
 const inviteExpired = computed(
@@ -49,16 +57,12 @@ const headerMeta = computed(() =>
   trip.value ? `${trip.value.sidoName} · ${formatPeriodShort(trip.value.startDate, trip.value.endDate)}` : '',
 )
 
-/**
- * 참여자마다 관심 분야를 붙인다. 선호 응답에는 회원 번호가 없어서 이름으로 맞춘다.
- * 같은 이름이 둘이면 앞에서부터 하나씩 쓴다. (B 에게 mno 추가 요청 예정)
- */
+/** 참여자마다 관심 분야를 붙인다. 이름은 겹칠 수 있어 회원 번호로 맞춘다. */
 const rows = computed(() => {
   if (!trip.value) return []
-  const pool = [...preferences.value]
+  const byMno = new Map(preferences.value.map((preference) => [preference.mno, preference]))
   return trip.value.members.map((member, index) => {
-    const at = pool.findIndex((preference) => preference.name === member.name)
-    const preference = at >= 0 ? pool.splice(at, 1)[0] : null
+    const preference = byMno.get(member.mno)
     return {
       ...member,
       color: AVATAR_COLORS[index % AVATAR_COLORS.length],
@@ -92,6 +96,12 @@ async function load() {
   if (tags.status === 'fulfilled') {
     tagLabels.value = Object.fromEntries(tags.value.map((tag) => [tag.code, tag.label]))
   }
+}
+
+function onPreferenceSaved(mine) {
+  preferences.value = [...preferences.value.filter((preference) => preference.mno !== mine.mno), mine]
+  router.replace(membersPath.value)
+  showToast('관심 분야를 저장했어요')
 }
 
 function showToast(message) {
@@ -140,14 +150,23 @@ async function issueCode() {
 <template>
   <div class="members-page">
     <header class="bar">
-      <RouterLink :to="`/trips/${tripId}`" class="back" aria-label="여행 작업 화면으로">‹</RouterLink>
+      <RouterLink
+        :to="editing ? membersPath : `/trips/${tripId}`"
+        class="back"
+        :aria-label="editing ? '참여자 화면으로' : '여행 작업 화면으로'"
+      >‹</RouterLink>
       <div v-if="trip">
-        <p class="bar-meta">{{ headerMeta }}</p>
+        <p v-if="!editing" class="bar-meta">{{ headerMeta }}</p>
         <h1 class="bar-title">{{ trip.title }}</h1>
       </div>
     </header>
 
     <p v-if="loadError" class="error-msg load-error" role="alert">{{ loadError }}</p>
+
+    <main v-else-if="trip && editing" class="preference-layout">
+      <!-- 새로고침 직후에는 App.vue 가 회원 정보를 읽는 중이라, 내 번호를 안 뒤에 그린다. -->
+      <PreferencePanel v-if="auth.member" :trip-id="tripId" :my-mno="auth.member.mno" @saved="onPreferenceSaved" />
+    </main>
 
     <main v-else-if="trip" class="layout">
       <section class="people">
@@ -180,9 +199,9 @@ async function issueCode() {
         </ul>
 
         <div class="page-actions">
-          <button type="button" class="btn btn-secondary" disabled title="관심 분야 고르기 화면은 준비 중이에요">
+          <RouterLink :to="{ path: membersPath, query: { edit: 'preference' } }" class="btn btn-secondary">
             내 관심 분야 수정
-          </button>
+          </RouterLink>
           <RouterLink :to="`/trips/${tripId}`" class="btn btn-primary">여행 작업 화면으로</RouterLink>
         </div>
       </section>
@@ -262,6 +281,11 @@ async function issueCode() {
   display: grid;
   grid-template-columns: 1fr 380px;
   gap: 40px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px 40px;
+}
+.preference-layout {
   max-width: 1120px;
   margin: 0 auto;
   padding: 48px 40px;
@@ -438,6 +462,9 @@ async function issueCode() {
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
+    padding: 32px 20px;
+  }
+  .preference-layout {
     padding: 32px 20px;
   }
   .bar {
