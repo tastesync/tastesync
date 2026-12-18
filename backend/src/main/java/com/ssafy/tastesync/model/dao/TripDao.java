@@ -35,6 +35,12 @@ public interface TripDao {
      */
     int updateVersion(@Param("tripId") Long tripId, @Param("expectedVersion") Long expectedVersion);
 
+    /**
+     * 여행 행을 SELECT ... FOR UPDATE 로 잠근다. 트랜잭션이 끝날 때까지 같은 여행의 참여가 줄을 선다.
+     * 없으면 null. (F06 참여에서 인원을 세기 전에 부른다)
+     */
+    Long lockById(Long tripId);
+
     /** 일차, 항목, 참여자, 초대, 선호는 ON DELETE CASCADE 로 함께 지워진다. */
     int delete(Long tripId);
 }

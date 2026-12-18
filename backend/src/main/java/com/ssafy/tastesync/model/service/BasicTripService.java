@@ -1,6 +1,8 @@
 package com.ssafy.tastesync.model.service;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,17 +18,20 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.TripPolicyProperties;
 import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dao.TripDayDao;
+import com.ssafy.tastesync.model.dao.TripInviteDao;
 import com.ssafy.tastesync.model.dao.TripItemDao;
 import com.ssafy.tastesync.model.dao.TripMemberDao;
 import com.ssafy.tastesync.model.dto.Trip;
 import com.ssafy.tastesync.model.dto.TripDay;
 import com.ssafy.tastesync.model.dto.TripDetailRow;
+import com.ssafy.tastesync.model.dto.TripInvite;
 import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.TripMember;
 import com.ssafy.tastesync.model.dto.enums.TripRole;
 import com.ssafy.tastesync.model.dto.request.TripCreateRequest;
 import com.ssafy.tastesync.model.dto.request.TripUpdateRequest;
 import com.ssafy.tastesync.model.dto.response.DayResponse;
+import com.ssafy.tastesync.model.dto.response.InviteResponse;
 import com.ssafy.tastesync.model.dto.response.TripCreateResponse;
 import com.ssafy.tastesync.model.dto.response.TripDetailResponse;
 import com.ssafy.tastesync.model.dto.response.TripMemberResponse;
@@ -51,6 +56,8 @@ public class BasicTripService implements TripService {
     private final TripVersionService tripVersionService;
     private final DayResponseAssembler dayResponseAssembler;
     private final TripPolicyProperties tripPolicy;
+    private final TripInviteDao tripInviteDao;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -92,7 +99,11 @@ public class BasicTripService implements TripService {
                 .map(day -> dayResponseAssembler.assemble(day, itemsByDay.getOrDefault(day.getDayId(), List.of())))
                 .toList();
 
-        return TripDetailResponse.of(trip, me.getRole(), members, days);
+        TripInvite latestInvite = tripInviteDao.findLatestByTripId(tripId);
+        InviteResponse invite = latestInvite == null ? null : InviteResponse.of(latestInvite,
+                LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS));
+
+        return TripDetailResponse.of(trip, me.getRole(), members, invite, days);
     }
 
     @Override

@@ -20,6 +20,13 @@
         WHERE t.trip_id = #{tripId}
     </select>
 
+    <select id="lockById" resultType="long">
+        SELECT trip_id
+        FROM trips
+        WHERE trip_id = #{tripId}
+        FOR UPDATE
+    </select>
+
     <select id="existsById" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM trips WHERE trip_id = #{tripId})
     </select>

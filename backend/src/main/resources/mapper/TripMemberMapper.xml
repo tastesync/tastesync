@@ -17,6 +17,12 @@
         ORDER BY (tm.role = 'OWNER') DESC, tm.joined_at, tm.mno
     </select>
 
+    <select id="countByTripId" resultType="int">
+        SELECT COUNT(*)
+        FROM trip_members
+        WHERE trip_id = #{tripId}
+    </select>
+
     <insert id="insert">
         INSERT INTO trip_members (trip_id, mno, role)
         VALUES (#{tripId}, #{mno}, #{role})

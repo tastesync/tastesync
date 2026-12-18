@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.tastesync.model.dao.TripInviteDao">
+
+    <sql id="columns">
+        invite_id, trip_id, code, expires_at, created_by, created_at
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="inviteId">
+        INSERT INTO trip_invites (trip_id, code, expires_at, created_by)
+        VALUES (#{tripId}, #{code}, #{expiresAt}, #{createdBy})
+    </insert>
+
+    <update id="expireActive">
+        UPDATE trip_invites
+        SET expires_at = #{now}
+        WHERE trip_id = #{tripId}
+          AND expires_at > #{now}
+    </update>
+
+    <select id="findByCode" resultType="TripInvite">
+        SELECT <include refid="columns"/>
+        FROM trip_invites
+        WHERE code = #{code}
+    </select>
+
+    <select id="findLatestByTripId" resultType="TripInvite">
+        SELECT <include refid="columns"/>
+        FROM trip_invites
+        WHERE trip_id = #{tripId}
+        ORDER BY invite_id DESC
+        LIMIT 1
+    </select>
+</mapper>

@@ -13,7 +13,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +33,13 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.TripPolicyProperties;
 import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dao.TripDayDao;
+import com.ssafy.tastesync.model.dao.TripInviteDao;
 import com.ssafy.tastesync.model.dao.TripItemDao;
 import com.ssafy.tastesync.model.dao.TripMemberDao;
 import com.ssafy.tastesync.model.dto.Trip;
 import com.ssafy.tastesync.model.dto.TripDay;
 import com.ssafy.tastesync.model.dto.TripDetailRow;
+import com.ssafy.tastesync.model.dto.TripInvite;
 import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.TripMember;
 import com.ssafy.tastesync.model.dto.enums.TripRole;
@@ -46,9 +51,11 @@ import com.ssafy.tastesync.model.dto.response.TripUpdateResponse;
 @ExtendWith(MockitoExtension.class)
 class BasicTripServiceTest {
 
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final Long MNO = 1L;
     private static final Long TRIP_ID = 10L;
     private static final LocalDate START = LocalDate.of(2026, 12, 24);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 16, 10, 0);
 
     @Mock
     private TripDao tripDao;
@@ -62,13 +69,16 @@ class BasicTripServiceTest {
     private TripAccessService tripAccessService;
     @Mock
     private TripVersionService tripVersionService;
+    @Mock
+    private TripInviteDao tripInviteDao;
 
     private BasicTripService tripService;
 
     @BeforeEach
     void setUp() {
         tripService = new BasicTripService(tripDao, tripDayDao, tripMemberDao, tripItemDao, tripAccessService,
-                tripVersionService, new DayResponseAssembler(), new TripPolicyProperties(6, 24, 8, 10));
+                tripVersionService, new DayResponseAssembler(), new TripPolicyProperties(6, 24, 8, 10),
+                tripInviteDao, Clock.fixed(NOW.atZone(KST).toInstant(), KST));
     }
 
     @Test
@@ -175,6 +185,20 @@ class BasicTripServiceTest {
         assertThat(detail.days().get(0).items()).extracting("itemId").containsExactly(1L, 2L);
         assertThat(detail.days().get(0).totalCost()).isEqualTo(5000);
         assertThat(detail.days().get(1).items()).isEmpty();
+        assertThat(detail.invite()).isNull();
+    }
+
+    @Test
+    void getDetail_latestInviteExpired_returnsItWithExpiredFlag() {
+        given(tripAccessService.requireMember(TRIP_ID, MNO)).willReturn(TripMember.of(TRIP_ID, MNO, TripRole.MEMBER));
+        given(tripDao.findDetailById(TRIP_ID)).willReturn(new TripDetailRow());
+        given(tripInviteDao.findLatestByTripId(TRIP_ID))
+                .willReturn(TripInvite.of(TRIP_ID, "JEJU4K9X", NOW.minusMinutes(1), MNO));
+
+        TripDetailResponse detail = tripService.getDetail(MNO, TRIP_ID);
+
+        assertThat(detail.invite().code()).isEqualTo("JEJU4K9X");
+        assertThat(detail.invite().expired()).isTrue();
     }
 
     @Test
