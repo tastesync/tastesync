@@ -61,6 +61,11 @@ export function formatMonthDayDot(date) {
   return `${month}.${day}`
 }
 
+/** '2026-03-15T10:30:00' → '2026.03.15' */
+export function formatDateDot(dateTime) {
+  return dateTime.slice(0, 10).replaceAll('-', '.')
+}
+
 /** 90 → '1시간 30분', 60 → '1시간', 50 → '50분' */
 export function formatDuration(minutes) {
   if (minutes == null) return ''

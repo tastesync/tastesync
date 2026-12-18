@@ -55,6 +55,30 @@ const router = createRouter({
       component: () => import('@/views/AiPlanView.vue'),
       meta: { requiresAuth: true, ownHeader: true },
     },
+    // 게시판은 로그인 없이 본다. 글쓰기와 수정만 로그인이 필요하다.
+    {
+      path: '/posts',
+      name: 'post-list',
+      component: () => import('@/views/PostListView.vue'),
+    },
+    {
+      path: '/posts/new',
+      name: 'post-create',
+      component: () => import('@/views/PostEditView.vue'),
+      meta: { requiresAuth: true, ownHeader: true },
+    },
+    {
+      path: '/posts/:postId(\\d+)',
+      name: 'post-detail',
+      component: () => import('@/views/PostDetailView.vue'),
+      meta: { ownHeader: true },
+    },
+    {
+      path: '/posts/:postId(\\d+)/edit',
+      name: 'post-edit',
+      component: () => import('@/views/PostEditView.vue'),
+      meta: { requiresAuth: true, ownHeader: true },
+    },
     {
       path: '/admin/attraction-syncs',
       name: 'admin-sync',
