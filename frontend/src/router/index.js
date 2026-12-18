@@ -17,6 +17,8 @@ import { useAuthStore } from '@/stores/auth'
  * | S06 내 정보 | /me                                    | MyPageView (A)            |
  * | S07 게시판 | /posts, /posts/:postId                 | PostListView, PostDetailView (A) |
  * | S08 글쓰기 | /posts/new, /posts/:postId/edit        | PostEditView (A)          |
+ * | S09 관광지 동기화 | /admin/attraction-syncs            | AdminSyncView (B)         |
+ * - 관리자만 보는 화면: meta: { adminOnly: true } → 회원 정보의 role 이 ADMIN 이 아니면 / 로 보낸다 (B, F14)
  */
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -48,6 +50,18 @@ const router = createRouter({
       meta: { requiresAuth: true, ownHeader: true },
     },
     {
+      path: '/trips/:tripId(\\d+)/days/:dayId(\\d+)/ai-plans',
+      name: 'ai-plan',
+      component: () => import('@/views/AiPlanView.vue'),
+      meta: { requiresAuth: true, ownHeader: true },
+    },
+    {
+      path: '/admin/attraction-syncs',
+      name: 'admin-sync',
+      component: () => import('@/views/AdminSyncView.vue'),
+      meta: { requiresAuth: true, adminOnly: true, ownHeader: true },
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
@@ -74,11 +88,17 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
-  const { isLoggedIn } = useAuthStore()
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  const { isLoggedIn } = auth
   if (to.meta.guestOnly && isLoggedIn) return { path: '/' }
   if (to.meta.requiresAuth && !isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.adminOnly) {
+    // 새로고침 뒤에는 회원 정보가 없으므로 먼저 읽는다. 서버도 /api/admin/** 를 ADMIN 만 통과시킨다.
+    const member = auth.member ?? (await auth.loadMe().catch(() => null))
+    if (member?.role !== 'ADMIN') return { path: '/' }
   }
   return true
 })

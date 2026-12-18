@@ -3,7 +3,7 @@ import http from '@/api/http'
 /**
  * F02 관광지 조회 (B 담당 API). S03 관광지 검색 패널이 쓴다.
  * 함수 이름은 백엔드 Controller 메서드와 같다
- * (search·getDetail: AttractionController, getContentTypes: RegionController, getTags: PreferenceController).
+ * (search·getDetail: AttractionController, getSidos·getContentTypes: RegionController, getTags: PreferenceController).
  */
 
 /**
@@ -23,6 +23,11 @@ export function search({ sidoCode, keyword, contentTypeId, page = 1, size = 20 }
  */
 export function getDetail(attractionNo) {
   return http.get(`/attractions/${attractionNo}`)
+}
+
+/** 시도 목록 [{ sidoCode, sidoName }]. S09 관리자 동기화가 쓴다. */
+export function getSidos() {
+  return http.get('/regions/sidos')
 }
 
 /** 관광지 유형 목록 [{ contentTypeId, contentTypeName }] */

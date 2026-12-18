@@ -32,4 +32,17 @@ public interface AttractionDao {
 
     /** 소개가 비어 있을 때만 채운다. 이미 있으면 0. */
     int updateOverview(@Param("attractionNo") Long attractionNo, @Param("overview") String overview);
+
+    /** content_id 로 찾는다. 없으면 null (F14 동기화). */
+    Attraction findByContentId(Integer contentId);
+
+    /** 관광공사에서 새로 받은 관광지. attractionNo 를 채운다 (F14). */
+    int insertFromApi(Attraction attraction);
+
+    /**
+     * content_id 가 같은 관광지를 관광공사 값으로 갱신한다 (F14).
+     * sidoCode 가 null 이면 지역은 그대로 둔다. tag_source 가 MANUAL 인 행은 태그를 바꾸지 않고, 나머지는 AUTO 로 다시 매긴다.
+     * 소개, 체류 시간, 비용은 건드리지 않는다.
+     */
+    int updateFromApi(Attraction attraction);
 }
