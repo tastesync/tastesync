@@ -2,6 +2,7 @@ package com.ssafy.tastesync.security;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -10,6 +11,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.ssafy.tastesync.common.BusinessException;
+import com.ssafy.tastesync.common.ResCode;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -30,6 +32,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtTokenProvider jwtTokenProvider;
+    /** 회원 번호로 회원이 아직 있는지 확인한다. security 는 dao 를 직접 쓰지 않으므로 SecurityConfig 가 넘겨준다. */
+    private final Predicate<Long> memberExists;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -40,6 +44,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 // 2. 토큰을 검증한다. 예외 없이 claim 을 꺼냈다면 회원 정보는 신뢰할 수 있다.
                 LoginMember member = jwtTokenProvider.parse(token);
+                // 탈퇴한 회원의 토큰은 만료 전이어도 쓸 수 없다.
+                if (!memberExists.test(member.mno())) {
+                    throw new BusinessException(ResCode.A003);
+                }
                 // 3. 인증 객체(UsernamePasswordAuthenticationToken)를 만든다. 비밀번호(credentials)는 담지 않는다.
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + member.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(member, null, authorities);
