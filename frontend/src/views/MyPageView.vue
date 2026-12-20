@@ -2,11 +2,13 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import * as authApi from '@/api/auth'
+import WithdrawDialog from '@/components/common/WithdrawDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /**
  * S06-a 내 정보 (화면 명세서 v3). 이메일은 읽기 전용, 이름 수정과 비밀번호 변경을 따로 저장한다.
  * 비밀번호를 바꿔도 지금 토큰은 그대로 쓴다. (로그아웃하지 않는다)
+ * 회원 탈퇴(S06-b·c)는 WithdrawDialog 가 맡는다. 관리자는 탈퇴할 수 없어 버튼 대신 안내를 보여준다.
  */
 const auth = useAuthStore()
 
@@ -19,6 +21,9 @@ const passwordForm = reactive({ currentPassword: '', newPassword: '', newPasswor
 const passwordMsg = ref('')
 const passwordError = ref('')
 const savingPassword = ref(false)
+
+const withdrawOpen = ref(false)
+const isAdmin = computed(() => auth.member?.role === 'ADMIN')
 
 const passwordMismatch = computed(
   () =>
@@ -157,10 +162,14 @@ async function submitPassword() {
     </div>
 
     <footer class="leave">
-      <span>더 이상 취향합을 쓰지 않으시나요?</span>
-      <!-- TODO(7일차, F1308): 탈퇴 확인 창(S06-b)과 방장 여행 안내(S06-c)를 붙인다. -->
-      <button type="button" class="leave-button" disabled>회원 탈퇴</button>
+      <span v-if="isAdmin">관리자 계정은 탈퇴할 수 없어요</span>
+      <template v-else>
+        <span>더 이상 취향합을 쓰지 않으시나요?</span>
+        <button type="button" class="leave-button" @click="withdrawOpen = true">회원 탈퇴</button>
+      </template>
     </footer>
+
+    <WithdrawDialog v-if="withdrawOpen" @close="withdrawOpen = false" />
   </main>
 </template>
 
@@ -259,10 +268,7 @@ async function submitPassword() {
   font-size: 14px;
   font-weight: 700;
   text-decoration: underline;
-}
-.leave-button:disabled {
-  color: var(--text-placeholder);
-  cursor: not-allowed;
+  cursor: pointer;
 }
 @media (max-width: 960px) {
   .my-page {
