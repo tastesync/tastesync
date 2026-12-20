@@ -63,4 +63,17 @@
         WHERE post_id = #{postId}
           AND deleted_at IS NULL
     </update>
+
+    <select id="lockImagePathsByMno" resultType="string">
+        SELECT image_path
+        FROM posts
+        WHERE mno = #{mno}
+          AND image_path IS NOT NULL
+        FOR UPDATE
+    </select>
+
+    <delete id="deleteByMno">
+        DELETE FROM posts
+        WHERE mno = #{mno}
+    </delete>
 </mapper>

@@ -12,6 +12,17 @@
         WHERE mno = #{mno}
     </select>
 
+    <select id="lockById" resultType="Member">
+        SELECT <include refid="columns"/>
+        FROM members
+        WHERE mno = #{mno}
+        FOR UPDATE
+    </select>
+
+    <select id="existsById" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM members WHERE mno = #{mno})
+    </select>
+
     <select id="findByEmail" resultType="Member">
         SELECT <include refid="columns"/>
         FROM members
@@ -38,4 +49,9 @@
         SET password_hash = #{passwordHash}
         WHERE mno = #{mno}
     </update>
+
+    <delete id="delete">
+        DELETE FROM members
+        WHERE mno = #{mno}
+    </delete>
 </mapper>
