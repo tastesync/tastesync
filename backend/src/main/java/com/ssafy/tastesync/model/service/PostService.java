@@ -25,4 +25,7 @@ public interface PostService {
 
     /** 작성자만(A004). */
     void delete(Long mno, Long postId);
+
+    /** 회원이 쓴 글을 삭제된 글까지 실제로 지운다. 사진은 커밋된 뒤에 지운다. 탈퇴 트랜잭션 안에서만 부른다. */
+    void deleteAllByAuthor(Long mno);
 }

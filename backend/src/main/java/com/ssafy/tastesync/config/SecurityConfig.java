@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import com.ssafy.tastesync.model.dao.MemberDao;
 import com.ssafy.tastesync.security.JwtAuthenticationFilter;
 import com.ssafy.tastesync.security.JwtTokenProvider;
 import com.ssafy.tastesync.security.SecurityErrorHandler;
@@ -41,6 +42,7 @@ public class SecurityConfig {
     };
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final MemberDao memberDao;
     private final SecurityErrorHandler securityErrorHandler;
 
     @Bean
@@ -67,7 +69,8 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityErrorHandler))
                 // 토큰 검증 필터는 UsernamePasswordAuthenticationFilter 앞에 둔다.
                 // 서블릿 필터로 두 번 등록되지 않도록 빈으로 만들지 않고 여기서 생성한다.
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, memberDao::existsById),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

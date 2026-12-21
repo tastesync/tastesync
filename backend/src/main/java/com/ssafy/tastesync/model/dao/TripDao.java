@@ -20,6 +20,9 @@ public interface TripDao {
 
     boolean existsById(Long tripId);
 
+    /** 이 회원이 만든(방장인) 여행이 있는지. 있으면 탈퇴할 수 없다. */
+    boolean existsByOwner(Long mno);
+
     /** 내가 만든 여행과 참여한 여행. 최신순. */
     List<TripSummaryRow> findByMno(Long mno);
 

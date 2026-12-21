@@ -56,6 +56,9 @@ async function submitLogin() {
         {{ draftSaved ? '작성 중이던 내용은 보관했어요' : '다시 로그인해주세요' }}
       </p>
     </template>
+    <template v-else-if="route.query.withdrawn" #banner>
+      <p class="expired" role="status"><span class="mark">✓</span>탈퇴가 완료됐어요. 그동안 이용해주셔서 고마워요</p>
+    </template>
 
     <h1 class="title">다시 만나서 반가워요</h1>
     <p v-if="route.query.signedUp" class="ok-msg">가입했어요. 로그인해주세요</p>

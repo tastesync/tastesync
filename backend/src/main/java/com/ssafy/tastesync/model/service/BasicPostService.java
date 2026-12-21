@@ -3,6 +3,7 @@ package com.ssafy.tastesync.model.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -106,6 +107,14 @@ public class BasicPostService implements PostService {
         requireAuthor(post, mno);
         postDao.softDelete(postId);
         cleanupFiles(null, post.getImagePath());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteAllByAuthor(Long mno) {
+        List<String> imagePaths = postDao.lockImagePathsByMno(mno);
+        postDao.deleteByMno(mno);
+        imagePaths.forEach(path -> cleanupFiles(null, path));
     }
 
     private Post requirePost(Long postId) {

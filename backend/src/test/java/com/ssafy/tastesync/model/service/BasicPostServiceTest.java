@@ -267,6 +267,29 @@ class BasicPostServiceTest {
         verify(postDao, never()).softDelete(any());
     }
 
+    @Test
+    void deleteAllByAuthor_deletesFilesOnlyAfterCommit() {
+        given(postDao.lockImagePathsByMno(AUTHOR)).willReturn(List.of(OLD_PATH, NEW_PATH));
+
+        postService.deleteAllByAuthor(AUTHOR);
+
+        verify(postDao).deleteByMno(AUTHOR);
+        verifyNoInteractions(fileStorage);
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+        verify(fileStorage).delete(OLD_PATH);
+        verify(fileStorage).delete(NEW_PATH);
+    }
+
+    @Test
+    void deleteAllByAuthor_rollback_keepsFiles() {
+        given(postDao.lockImagePathsByMno(AUTHOR)).willReturn(List.of(OLD_PATH));
+
+        postService.deleteAllByAuthor(AUTHOR);
+
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(fileStorage, never()).delete(OLD_PATH);
+    }
+
     private static PostUpdateRequest edit(EditAction tripAction, Long tripId, EditAction imageAction,
                                           MockMultipartFile image) {
         return new PostUpdateRequest("새 제목", "새 본문", tripAction, tripId, imageAction, image);

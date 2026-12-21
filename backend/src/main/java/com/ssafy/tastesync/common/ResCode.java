@@ -32,6 +32,7 @@ public enum ResCode {
     M001(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
     M002(HttpStatus.NOT_FOUND, "회원이 없습니다."),
     M003(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
+    M004(HttpStatus.CONFLICT, "방장인 여행이 있어 탈퇴할 수 없습니다."),
 
     // 파일
     F001(HttpStatus.INTERNAL_SERVER_ERROR, "사진을 저장하지 못했습니다."),

@@ -24,6 +24,11 @@ export function changePassword({ currentPassword, newPassword }) {
   return http.put('/members/me/password', { currentPassword, newPassword })
 }
 
+/** 탈퇴. 비밀번호가 틀리면 M003, 방장인 여행이 있으면 M004, 관리자는 A004. DELETE 의 본문은 data 로 보낸다. */
+export function withdraw({ password }) {
+  return http.delete('/members/me', { data: { password } })
+}
+
 export function login({ email, password }) {
   return http.post('/auth/login', { email, password })
 }

@@ -21,4 +21,7 @@ public interface TripMemberDao {
 
     /** 방장을 포함한 참여 인원. */
     int countByTripId(Long tripId);
+
+    /** 이 회원의 참여 정보를 모두 지운다. 관심 분야는 ON DELETE CASCADE 로 함께 지워진다. (탈퇴) */
+    int deleteByMno(Long mno);
 }

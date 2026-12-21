@@ -10,6 +10,12 @@ public interface MemberDao {
 
     Member findById(Long mno);
 
+    /** 회원 행을 잠그고 읽는다(FOR UPDATE). 탈퇴하는 동안 이 회원의 여행·참여·글이 새로 생기지 못하게 한다. 없으면 null. */
+    Member lockById(Long mno);
+
+    /** 토큰의 회원이 아직 있는지. (SecurityConfig 가 토큰 검증 필터에 넘긴다) */
+    boolean existsById(Long mno);
+
     /** email 은 소문자로 정규화한 값을 넘긴다. */
     Member findByEmail(String email);
 
@@ -23,4 +29,7 @@ public interface MemberDao {
 
     /** passwordHash 는 인코딩한 값을 넘긴다. */
     int updatePassword(@Param("mno") Long mno, @Param("passwordHash") String passwordHash);
+
+    /** 참여 정보와 글을 먼저 지워야 한다. (외래 키가 RESTRICT) */
+    int delete(Long mno);
 }

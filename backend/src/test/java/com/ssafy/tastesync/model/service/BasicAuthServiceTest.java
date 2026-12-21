@@ -86,7 +86,7 @@ class BasicAuthServiceTest {
             member.setPasswordHash(invocation.getArgument(1));
             return 1;
         });
-        MemberService memberService = new BasicMemberService(memberDao, passwordEncoder);
+        MemberService memberService = new BasicMemberService(memberDao, passwordEncoder, null, null, null);
 
         memberService.changePassword(7L, new PasswordChangeRequest("old-password", "new-password"));
 

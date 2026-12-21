@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.LocalDateTime;
 
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -23,9 +26,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.model.dao.MemberDao;
+import com.ssafy.tastesync.model.dao.TripDao;
+import com.ssafy.tastesync.model.dao.TripMemberDao;
 import com.ssafy.tastesync.model.dto.Member;
 import com.ssafy.tastesync.model.dto.enums.MemberRole;
 import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.MemberWithdrawRequest;
 import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
@@ -36,13 +42,19 @@ class BasicMemberServiceTest {
 
     @Mock
     private MemberDao memberDao;
+    @Mock
+    private TripDao tripDao;
+    @Mock
+    private TripMemberDao tripMemberDao;
+    @Mock
+    private PostService postService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private BasicMemberService memberService;
 
     @BeforeEach
     void setUp() {
-        memberService = new BasicMemberService(memberDao, passwordEncoder);
+        memberService = new BasicMemberService(memberDao, passwordEncoder, tripDao, tripMemberDao, postService);
     }
 
     @Test
@@ -148,6 +160,60 @@ class BasicMemberServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("resCode").isEqualTo(ResCode.M003);
         verify(memberDao, never()).updatePassword(any(), any());
+    }
+
+    @Test
+    void withdraw_success_locksFirstAndDeletesMemberLast() {
+        givenLockedMember(MemberRole.USER);
+
+        memberService.withdraw(1L, new MemberWithdrawRequest("password123"));
+
+        InOrder order = inOrder(memberDao, tripDao, tripMemberDao, postService);
+        order.verify(memberDao).lockById(1L);
+        order.verify(tripDao).existsByOwner(1L);
+        order.verify(tripMemberDao).deleteByMno(1L);
+        order.verify(postService).deleteAllByAuthor(1L);
+        order.verify(memberDao).delete(1L);
+    }
+
+    @Test
+    void withdraw_missingMember_throwsM002() {
+        assertWithdrawRefused("password123", ResCode.M002);
+    }
+
+    @Test
+    void withdraw_admin_throwsA004() {
+        givenLockedMember(MemberRole.ADMIN);
+        assertWithdrawRefused("password123", ResCode.A004);
+    }
+
+    @Test
+    void withdraw_wrongPassword_throwsM003() {
+        givenLockedMember(MemberRole.USER);
+        assertWithdrawRefused("wrong-password", ResCode.M003);
+    }
+
+    @Test
+    void withdraw_tripOwner_throwsM004() {
+        givenLockedMember(MemberRole.USER);
+        given(tripDao.existsByOwner(1L)).willReturn(true);
+        assertWithdrawRefused("password123", ResCode.M004);
+    }
+
+    private void givenLockedMember(MemberRole role) {
+        Member member = savedMember(1L, "user@example.com");
+        member.setRole(role);
+        member.setPasswordHash(passwordEncoder.encode("password123"));
+        given(memberDao.lockById(1L)).willReturn(member);
+    }
+
+    /** 거절되면 아무것도 지우지 않아야 한다. */
+    private void assertWithdrawRefused(String password, ResCode expected) {
+        assertThatThrownBy(() -> memberService.withdraw(1L, new MemberWithdrawRequest(password)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("resCode").isEqualTo(expected);
+        verifyNoInteractions(tripMemberDao, postService);
+        verify(memberDao, never()).delete(any());
     }
 
     private Member savedMember(Long mno, String email) {

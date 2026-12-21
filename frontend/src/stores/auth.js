@@ -47,11 +47,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** 탈퇴에 성공했을 때만 토큰을 지운다. 실패하면(M003, M004) 로그인 상태를 그대로 둔다. */
+  async function withdraw(form) {
+    await authApi.withdraw(form)
+    clear()
+  }
+
   /** 이름을 바꾸고 헤더 등에 보이는 회원 정보도 함께 바꾼다. */
   async function updateMe(form) {
     member.value = await authApi.updateMe(form)
     return member.value
   }
 
-  return { accessToken, member, isLoggedIn, setLogin, clear, loadMe, login, logout, updateMe }
+  return { accessToken, member, isLoggedIn, setLogin, clear, loadMe, login, logout, withdraw, updateMe }
 })

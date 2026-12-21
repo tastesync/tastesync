@@ -1,6 +1,7 @@
 package com.ssafy.tastesync.restcontroller;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.tastesync.common.ApiResponse;
 import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.MemberWithdrawRequest;
 import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
@@ -68,6 +70,15 @@ public class MemberController {
     public ApiResponse<Void> changePassword(@AuthenticationPrincipal LoginMember loginMember,
                                             @Valid @RequestBody PasswordChangeRequest request) {
         memberService.changePassword(loginMember.mno(), request);
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "회원 탈퇴", description = "비밀번호가 틀리면 M003, 방장인 여행이 있으면 M004(409), 관리자는 A004. "
+            + "내 글과 사진, 참여 정보를 함께 지우고 되돌릴 수 없다. 탈퇴하면 이미 발급한 토큰도 쓸 수 없다(A003).")
+    @DeleteMapping("/me")
+    public ApiResponse<Void> withdraw(@AuthenticationPrincipal LoginMember loginMember,
+                                      @Valid @RequestBody MemberWithdrawRequest request) {
+        memberService.withdraw(loginMember.mno(), request);
         return ApiResponse.success();
     }
 }

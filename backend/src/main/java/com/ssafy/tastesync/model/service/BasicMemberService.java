@@ -3,13 +3,18 @@ package com.ssafy.tastesync.model.service;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.model.dao.MemberDao;
+import com.ssafy.tastesync.model.dao.TripDao;
+import com.ssafy.tastesync.model.dao.TripMemberDao;
 import com.ssafy.tastesync.model.dto.Member;
+import com.ssafy.tastesync.model.dto.enums.MemberRole;
 import com.ssafy.tastesync.model.dto.request.MemberUpdateRequest;
+import com.ssafy.tastesync.model.dto.request.MemberWithdrawRequest;
 import com.ssafy.tastesync.model.dto.request.PasswordChangeRequest;
 import com.ssafy.tastesync.model.dto.request.SignupRequest;
 import com.ssafy.tastesync.model.dto.response.EmailCheckResponse;
@@ -24,6 +29,9 @@ public class BasicMemberService implements MemberService {
 
     private final MemberDao memberDao;
     private final PasswordEncoder passwordEncoder;
+    private final TripDao tripDao;
+    private final TripMemberDao tripMemberDao;
+    private final PostService postService;
 
     @Override
     @Transactional
@@ -72,6 +80,34 @@ public class BasicMemberService implements MemberService {
             throw new BusinessException(ResCode.M003);
         }
         memberDao.updatePassword(mno, passwordEncoder.encode(request.newPassword()));
+    }
+
+    /**
+     * 회원 행을 먼저 잠가, 확인한 뒤에 다른 요청이 이 회원의 여행이나 글을 새로 만들지 못하게 한다.
+     * READ_COMMITTED: 잠금을 기다리는 동안 다른 요청이 커밋한 여행도 보고 M004 로 막는다.
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdraw(Long mno, MemberWithdrawRequest request) {
+        Member member = memberDao.lockById(mno);
+        if (member == null) {
+            throw new BusinessException(ResCode.M002);
+        }
+        // 관리자는 초기 데이터로만 만들고 동기화 기록(attraction_sync_logs)이 참조하므로 탈퇴할 수 없다.
+        if (member.getRole() == MemberRole.ADMIN) {
+            throw new BusinessException(ResCode.A004);
+        }
+        if (!passwordEncoder.matches(request.password(), member.getPasswordHash())) {
+            throw new BusinessException(ResCode.M003);
+        }
+        if (tripDao.existsByOwner(mno)) {
+            throw new BusinessException(ResCode.M004);
+        }
+
+        // 회원을 참조하는 행을 먼저 지운다. (외래 키가 RESTRICT)
+        tripMemberDao.deleteByMno(mno);
+        postService.deleteAllByAuthor(mno);
+        memberDao.delete(mno);
     }
 
     /** 회원을 조회한다. 없으면 M002. (토큰은 유효하지만 회원이 지워진 경우) */

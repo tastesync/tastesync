@@ -10,7 +10,7 @@ import com.ssafy.tastesync.model.dto.PostDetailRow;
 import com.ssafy.tastesync.model.dto.PostSummaryRow;
 
 /**
- * 게시글 (설계 그림 3-13). 조회는 모두 삭제된 글을 뺀다.
+ * 게시글 (설계 그림 3-13). 조회는 삭제된 글을 뺀다. 탈퇴용 메서드 두 개만 삭제된 글도 포함한다.
  */
 @Mapper
 public interface PostDao {
@@ -42,4 +42,10 @@ public interface PostDao {
 
     /** deleted_at 을 기록하고 사진 경로를 비운다(파일도 지우므로). 이미 삭제된 글이면 0. */
     int softDelete(Long postId);
+
+    /** 이 회원의 사진 있는 글을 잠그고 사진 경로만 읽는다. 삭제된 글도 포함한다. (탈퇴) */
+    List<String> lockImagePathsByMno(Long mno);
+
+    /** 이 회원의 글을 실제로 지운다. 삭제된 글도 회원을 참조하므로 함께 지운다. (탈퇴) */
+    int deleteByMno(Long mno);
 }
