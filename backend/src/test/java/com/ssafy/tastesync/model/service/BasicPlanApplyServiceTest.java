@@ -59,7 +59,7 @@ class BasicPlanApplyServiceTest {
     private final BasicPlanApplyService service = new BasicPlanApplyService(tripAccessService, attractionService,
             validationService, tripVersionService, scheduleService);
 
-    private final DayResponse replaced = new DayResponse(DAY_ID, 2, LocalDate.of(2026, 12, 25), List.of(), 0, false, PASS);
+    private final DayResponse replaced = new DayResponse(DAY_ID, 2, LocalDate.of(2026, 12, 25), List.of(), 0, false, PASS, List.of());
 
     @BeforeEach
     void setUp() {

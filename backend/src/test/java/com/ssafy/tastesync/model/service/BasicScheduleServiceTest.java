@@ -26,6 +26,9 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.ssafy.tastesync.config.ValidationProperties;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
+import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
 import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
 import com.ssafy.tastesync.model.dto.response.ValidationResult;
 import com.ssafy.tastesync.common.BusinessException;
@@ -67,7 +70,8 @@ class BasicScheduleServiceTest {
     @BeforeEach
     void setUp() {
         scheduleService = new BasicScheduleService(tripDayDao, tripItemDao, tripAccessService, tripVersionService,
-                new DayResponseAssembler(items -> new ValidationResult(ValidationStatus.PASS, List.of())), attractionService);
+                new DayResponseAssembler(items -> new ValidationResult(ValidationStatus.PASS, List.of()),
+                        new TravelTimes(new FakeRouteGateway(), new ValidationProperties(30, 12))), attractionService);
     }
 
     @Test
