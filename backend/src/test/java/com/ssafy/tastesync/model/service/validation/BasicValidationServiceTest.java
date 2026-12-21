@@ -15,11 +15,13 @@ import com.ssafy.tastesync.model.dto.enums.RuleCode;
 import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
 import com.ssafy.tastesync.model.dto.response.ValidationIssue;
 import com.ssafy.tastesync.model.dto.response.ValidationResult;
+import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
 
 class BasicValidationServiceTest {
 
     private final BasicValidationService service = new BasicValidationService(List.of(
-            new DayLengthRule(PROPERTIES), new TravelTimeRule(PROPERTIES), new TimeOverlapRule(), new TimeMissingRule()));
+            new DayLengthRule(PROPERTIES), new TravelTimeRule(new TravelTimes(new FakeRouteGateway(), PROPERTIES)), new TimeOverlapRule(), new TimeMissingRule()));
 
     @Test
     void validateDay_emptyOrNull_pass() {

@@ -13,13 +13,15 @@ import org.junit.jupiter.api.Test;
 import com.ssafy.tastesync.model.dto.enums.RuleCode;
 import com.ssafy.tastesync.model.dto.enums.Severity;
 import com.ssafy.tastesync.model.dto.response.ValidationIssue;
+import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
 
 class TravelTimeRuleTest {
 
     /** 위도 0.1079도 ≈ 11.998km → 30km/h 로 약 23.996분 → 화면에는 24분 */
     private static final double LAT_12KM = BASE_LAT + 0.1079;
 
-    private final TravelTimeRule rule = new TravelTimeRule(PROPERTIES);
+    private final TravelTimeRule rule = new TravelTimeRule(new TravelTimes(new FakeRouteGateway(), PROPERTIES));
 
     @Test
     void check_uc18_twelveKmWithTenMinuteGap_error() {
