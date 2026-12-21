@@ -23,6 +23,7 @@ import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
+import com.ssafy.tastesync.model.service.ai.dto.Region;
 
 /**
  * 점수 = 평균 일치도 + 최소 개인 일치도 (개인 일치도는 그 사람 태그 중 겹치는 비율). 동점은 무작위라서
@@ -37,9 +38,126 @@ class CandidateSelectorTest {
     private final AttractionDao attractionDao = mock(AttractionDao.class);
     private final TripPreferenceDao tripPreferenceDao = mock(TripPreferenceDao.class);
 
+    /** 지역을 나누지 않는 선택기 (반경 0). 고르는 순서 테스트용. */
     private CandidateSelector selector(int candidateLimit) {
-        AiProperties properties = new AiProperties(20, 30, 1, candidateLimit, 5, null, null, null);
+        AiProperties properties = new AiProperties(20, 30, 1, candidateLimit, 5, null, null, null, 0, 0);
         return new CandidateSelector(attractionDao, tripPreferenceDao, properties);
+    }
+
+    /** 운영 설정과 같은 반경 7km, 최대 10km 선택기. */
+    private CandidateSelector areaSelector() {
+        AiProperties properties = new AiProperties(20, 30, 1, 30, 5, null, null, null, 7, 10);
+        return new CandidateSelector(attractionDao, tripPreferenceDao, properties);
+    }
+
+    // 지역 테스트용 무리 중심. 서쪽-동쪽 약 56km, 남쪽은 두 곳에서 약 33km
+    private static final double[] WEST = {33.40, 126.25};
+    private static final double[] EAST = {33.45, 126.85};
+    private static final double[] SOUTH = {33.25, 126.55};
+
+    @Test
+    void select_twoClusters_eachOptionRegionFromOneCluster() {
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 20, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.regions()).containsExactly(new Region("A", 15), new Region("B", 15));
+        assertThat(result.candidates()).hasSize(30);
+        for (String region : List.of("A", "B")) {
+            List<Candidate> inRegion = inRegion(result, region);
+            assertThat(inRegion).hasSize(15);
+            // 한 지역의 후보는 모두 같은 무리 (번호 1~20 이 서쪽, 101~120 이 동쪽)
+            assertThat(inRegion.stream().map(c -> c.attractionNo() < 100).distinct()).hasSize(1);
+            assertThat(maxDistanceKm(inRegion)).isLessThanOrEqualTo(14);
+        }
+    }
+
+    @Test
+    void select_farOutlier_neverInCandidates() {
+        // 추자도처럼 본섬에서 40km 넘게 떨어진 곳은 기준점도 되지 못하고 반경에도 들지 않는다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 20, "SEA", EAST));
+        pool.addAll(cluster(901, 3, "SEA", new double[] {33.96, 126.30}));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.candidates()).extracting(Candidate::attractionNo).noneMatch(no -> no > 900);
+    }
+
+    @Test
+    void select_sparseCluster_widensRadius() {
+        // 1.5km 간격으로 12곳씩 늘어선 두 줄: 7km 안에는 12곳이 안 되고 10km 안에는 12곳이 다 든다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(line(1, 12, "SEA", WEST));
+        pool.addAll(line(101, 12, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.regions()).containsExactly(new Region("A", 12), new Region("B", 12));
+        assertThat(maxDistanceKm(inRegion(result, "A"))).isLessThanOrEqualTo(20);
+        assertThat(maxDistanceKm(inRegion(result, "B"))).isLessThanOrEqualTo(20);
+    }
+
+    @Test
+    void select_onlyOneCluster_singleAreaWithoutRegions() {
+        // 동쪽은 맞는 곳이 3곳뿐이라 지역이 못 된다. 서쪽 한 지역에서 고르고 지역 표시는 없다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 3, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.regions()).isEmpty();
+        assertThat(result.candidates()).hasSize(20)
+                .allSatisfy(candidate -> assertThat(candidate.region()).isNull())
+                .extracting(Candidate::attractionNo).allMatch(no -> no < 100);
+    }
+
+    @Test
+    void select_areaMustCoverEveryMember() {
+        // 서쪽에는 역사 장소가 없어 2번째 참여자 몫이 없다. 지역은 역사 장소가 있는 동쪽·남쪽으로 정한다
+        givenPreferences("SEA", "HISTORY");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 15, "SEA", EAST));
+        pool.addAll(cluster(151, 3, "HISTORY", new double[] {EAST[0] + 0.01, EAST[1]}));
+        pool.addAll(cluster(201, 15, "SEA", SOUTH));
+        pool.addAll(cluster(251, 3, "HISTORY", new double[] {SOUTH[0] + 0.01, SOUTH[1]}));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.regions()).hasSize(2);
+        assertThat(result.candidates()).extracting(Candidate::attractionNo).allMatch(no -> no > 100);
+        for (String region : List.of("A", "B")) {
+            assertThat(inRegion(result, region)).anyMatch(c -> c.interestTags().contains(InterestTag.HISTORY));
+        }
+    }
+
+    @Test
+    void select_smallPool_fallsBackToWholePool() {
+        // 어디에도 12곳이 안 모이면 예전처럼 전체에서 고른다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 5, "SEA", WEST));
+        pool.addAll(cluster(101, 5, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip());
+
+        assertThat(result.regions()).isEmpty();
+        assertThat(result.candidates()).hasSize(10);
     }
 
     @Test
@@ -214,6 +332,50 @@ class CandidateSelectorTest {
 
         assertThat(first).isEqualTo(new Candidate(9L, "장소9", List.of(InterestTag.SEA, InterestTag.NIGHT_VIEW),
                 90, 5000, new BigDecimal("33.4996"), new BigDecimal("126.5312")));
+    }
+
+    private static List<Candidate> inRegion(CandidateSet result, String region) {
+        return result.candidates().stream().filter(candidate -> region.equals(candidate.region())).toList();
+    }
+
+    /** 후보 사이 가장 먼 직선거리(km). */
+    private static double maxDistanceKm(List<Candidate> candidates) {
+        double max = 0;
+        for (Candidate a : candidates) {
+            for (Candidate b : candidates) {
+                double dy = (a.latitude().doubleValue() - b.latitude().doubleValue()) * 111.32;
+                double dx = (a.longitude().doubleValue() - b.longitude().doubleValue()) * 111.32
+                        * Math.cos(Math.toRadians(33.4));
+                max = Math.max(max, Math.hypot(dx, dy));
+            }
+        }
+        return max;
+    }
+
+    /** center 주변 2km 안에 count 곳 (위도 0.001도, 약 110m 간격). */
+    private static List<Attraction> cluster(long from, int count, String tags, double[] center) {
+        List<Attraction> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(attraction(from + i, tags, center[0] + i * 0.001, center[1]));
+        }
+        return list;
+    }
+
+    /** start 에서 동쪽으로 약 1.5km 간격으로 count 곳. */
+    private static List<Attraction> line(long from, int count, String tags, double[] start) {
+        double step = 1.5 / (111.32 * Math.cos(Math.toRadians(33.4)));
+        List<Attraction> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(attraction(from + i, tags, start[0], start[1] + i * step));
+        }
+        return list;
+    }
+
+    private static Attraction attraction(long no, String tags, double latitude, double longitude) {
+        Attraction attraction = attraction(no, tags);
+        attraction.setLatitude(BigDecimal.valueOf(latitude));
+        attraction.setLongitude(BigDecimal.valueOf(longitude));
+        return attraction;
     }
 
     private void givenPreferences(String... csvs) {

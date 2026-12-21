@@ -49,7 +49,7 @@ class ExternalAiGatewayTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        gateway = new ExternalAiGateway(new AiProperties(20, 30, 1, 30, 5, URL, KEY, "gpt-6-luna"), jsonMapper, builder);
+        gateway = new ExternalAiGateway(new AiProperties(20, 30, 1, 30, 5, URL, KEY, "gpt-6-luna", 0, 0), jsonMapper, builder);
     }
 
     @Test
@@ -122,13 +122,39 @@ class ExternalAiGatewayTest {
     }
 
     @Test
-    void prompt_withRegions_asksOneRegionPerOption() {
+    void prompt_withRegions_eachOptionUsesItsRegion() {
         AiPlanInput input = new AiPlanInput(AiTestData.candidates(5), List.of(),
-                List.of(new Region("R1", "R2", 3), new Region("R2", "R1", 2)));
+                List.of(new Region("A", 3), new Region("B", 2)));
 
-        assertThat(gateway.prompt(input)).contains("한 대안의 장소는 한 권역에서", "nearest 권역 하나만",
-                "서로 다른 권역", "\"nearest\":\"R2\"");
-        assertThat(gateway.prompt(AiTestData.input(5))).doesNotContain("region(권역)");
+        assertThat(gateway.prompt(input)).contains("한 대안의 장소는 모두 한 지역에서",
+                "options[0] 은 region A 후보만", "options[1] 은 region B 후보만");
+        assertThat(gateway.prompt(AiTestData.input(5))).doesNotContain("region(지역)");
+    }
+
+    @Test
+    void prompt_restaurantInOneRegionOnly_noRestaurantRule() {
+        // 맛집이 지역 A 에만 있으면 대안 2가 맛집 규칙을 지킬 수 없으므로 규칙을 넣지 않는다
+        List<Candidate> candidates = List.of(
+                tagged(101, InterestTag.RESTAURANT, "A"), tagged(102, InterestTag.SEA, "A"),
+                tagged(103, InterestTag.SEA, "B"), tagged(104, InterestTag.SEA, "B"));
+        AiPlanInput input = new AiPlanInput(candidates, List.of(), List.of(new Region("A", 2), new Region("B", 2)));
+
+        assertThat(gateway.prompt(input)).doesNotContain("맛집(RESTAURANT) 장소를 대안마다");
+    }
+
+    @Test
+    void prompt_restaurantInEveryRegion_hasRestaurantRule() {
+        List<Candidate> candidates = List.of(
+                tagged(101, InterestTag.RESTAURANT, "A"), tagged(102, InterestTag.SEA, "A"),
+                tagged(103, InterestTag.RESTAURANT, "B"), tagged(104, InterestTag.SEA, "B"));
+        AiPlanInput input = new AiPlanInput(candidates, List.of(), List.of(new Region("A", 2), new Region("B", 2)));
+
+        assertThat(gateway.prompt(input)).contains("맛집(RESTAURANT) 장소를 대안마다 1곳");
+    }
+
+    private static Candidate tagged(long no, InterestTag tag, String region) {
+        return new Candidate(no, "장소" + no, List.of(tag), 60, 5000,
+                new BigDecimal("33.4996"), new BigDecimal("126.5312"), region);
     }
 
     @Test

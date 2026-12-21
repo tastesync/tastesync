@@ -26,7 +26,6 @@ import com.ssafy.tastesync.model.dto.response.ScheduleItem;
 import com.ssafy.tastesync.model.service.ai.AiCallLimiter;
 import com.ssafy.tastesync.model.service.ai.AiGateway;
 import com.ssafy.tastesync.model.service.ai.CandidateSelector;
-import com.ssafy.tastesync.model.service.ai.RegionLabeler;
 import com.ssafy.tastesync.model.service.ai.dto.AiItem;
 import com.ssafy.tastesync.model.service.ai.dto.AiOption;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanInput;
@@ -44,8 +43,9 @@ import lombok.RequiredArgsConstructor;
  * <ol>
  *   <li>방장(A004)과 일차(T002)를 검사하고 여행의 시도 코드·version 을 읽는다 (TripDao.findById 읽기만)</li>
  *   <li>회원별 하루 한도 (I005)</li>
- *   <li>후보 선정 (I006). 후보를 좌표로 4개 권역으로 나눠 AI 가 가까운 장소끼리 고르게 한다 (RegionLabeler)</li>
- *   <li>AI 호출과 결과 확인. 형식 오류(I002)만 retryLimit 번 다시 요청한다. I003·I001 은 그대로 던진다</li>
+ *   <li>후보 선정 (I006). 서버가 반경 안의 지역 두 곳(A, B)을 정하고 지역마다 후보를 고른다 (CandidateSelector)</li>
+ *   <li>AI 호출과 결과 확인. 대안마다 한 지역의 후보만 썼는지도 본다. 형식 오류(I002)만 retryLimit 번 다시 요청한다.
+ *       I003·I001 은 그대로 던진다</li>
  *   <li>장소명·주소·좌표·비용을 DB 값으로 채우고, 방문 순서·시각을 자동차 이동 시간으로 다시 정한 뒤, 대안마다 검진한다</li>
  * </ol>
  * AI 는 장소만 고르고, 순서와 시각은 서버가 정한다 (RoutePlanner, 하루 시작 09:00). AI 에 시각 계산을 맡기면
@@ -78,10 +78,11 @@ public class BasicAiPlanService implements AiPlanService {
 
         aiCallLimiter.acquire(mno);
         CandidateSet candidateSet = candidateSelector.select(trip);
-        AiPlanResult result = generateWithRetry(RegionLabeler.input(candidateSet));
-
         Map<Long, Candidate> candidates = candidateSet.candidates().stream()
                 .collect(Collectors.toMap(Candidate::attractionNo, Function.identity()));
+        AiPlanInput input = new AiPlanInput(candidateSet.candidates(), candidateSet.preferences(), candidateSet.regions());
+        AiPlanResult result = generateWithRetry(input, candidates);
+
         List<PlanOption> plans = result.options().stream()
                 .map(option -> toPlan(option, fillItems(option, candidates), candidates))
                 .toList();
@@ -89,13 +90,13 @@ public class BasicAiPlanService implements AiPlanService {
     }
 
     /** AI 를 부르고 결과를 확인한다. 형식 오류(I002)면 retryLimit 번만 다시 요청하고, 또 틀리면 I002. */
-    private AiPlanResult generateWithRetry(AiPlanInput request) {
-        Set<Long> candidateNos = request.candidates().stream().map(Candidate::attractionNo).collect(Collectors.toSet());
+    private AiPlanResult generateWithRetry(AiPlanInput request, Map<Long, Candidate> candidates) {
+        boolean regional = !request.regions().isEmpty();
         BusinessException formatError = null;
         for (int attempt = 0; attempt <= properties.retryLimit(); attempt++) {
             try {
                 AiPlanResult result = aiGateway.generate(request);
-                verifyResult(result, candidateNos);
+                verifyResult(result, candidates, regional);
                 return result;
             } catch (BusinessException e) {
                 if (e.getResCode() != ResCode.I002) {
@@ -111,11 +112,14 @@ public class BasicAiPlanService implements AiPlanService {
      * 명세 F08 4번: 후보에 없는 관광지 번호, 한 대안 안의 중복 장소를 거절한다.
      * 방문 시각은 서버가 정하므로 AI 의 visitTime 은 검사하지 않는다 (없어도 된다).
      * 대안 수 2개(안건 N8), 장소 4~6곳, 체류 시간 없음(안건 N5)도 형식 오류로 본다.
+     * 지역을 나눴으면(regional) 대안마다 한 지역의 후보만 써야 하고 두 대안의 지역이 달라야 한다.
+     * 대안 순서가 A·B 반대여도 받는다.
      */
-    private void verifyResult(AiPlanResult result, Set<Long> candidates) {
+    private void verifyResult(AiPlanResult result, Map<Long, Candidate> candidates, boolean regional) {
         if (result == null || result.options() == null || result.options().size() != OPTION_COUNT) {
             throw new BusinessException(ResCode.I002);
         }
+        Set<String> usedRegions = new HashSet<>();
         for (AiOption option : result.options()) {
             List<AiItem> items = option == null ? null : option.items();
             if (items == null || items.size() < MIN_ITEMS || items.size() > MAX_ITEMS) {
@@ -124,10 +128,18 @@ public class BasicAiPlanService implements AiPlanService {
             Set<Long> seen = new HashSet<>();
             for (AiItem item : items) {
                 boolean valid = item != null
-                        && candidates.contains(item.attractionNo())
+                        && candidates.containsKey(item.attractionNo())
                         && seen.add(item.attractionNo())
                         && item.stayMinutes() != null && item.stayMinutes() > 0;
                 if (!valid) {
+                    throw new BusinessException(ResCode.I002);
+                }
+            }
+            if (regional) {
+                Set<String> regions = items.stream()
+                        .map(item -> candidates.get(item.attractionNo()).region())
+                        .collect(Collectors.toSet());
+                if (regions.size() != 1 || regions.contains(null) || !usedRegions.addAll(regions)) {
                     throw new BusinessException(ResCode.I002);
                 }
             }

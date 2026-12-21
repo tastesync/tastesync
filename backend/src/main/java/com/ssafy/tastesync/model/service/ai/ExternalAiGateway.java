@@ -25,7 +25,6 @@ import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanInput;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
-import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
@@ -152,8 +151,9 @@ public class ExternalAiGateway implements AiGateway {
      * 프롬프트. AI 는 장소만 고른다. 방문 순서·시각·이동 시간은 서버(RoutePlanner)가 자동차 이동 시간으로 정하므로
      * 시각 계산 규칙은 넣지 않는다 (회의: 시각 계산을 넣으면 추론이 길어져 30초를 넘긴다).
      * <ul>
-     *   <li>권역 규칙은 입력에 regions 가 있을 때만 넣는다 (RegionLabeler).</li>
-     *   <li>식사 규칙은 후보에 맛집(RESTAURANT)·카페(CAFE)가 있을 때만 넣는다 (없는 장소를 요구하면 형식 오류가 난다).
+     *   <li>지역 규칙은 입력에 regions 가 있을 때만 넣는다 (CandidateSelector 가 지역 A·B 를 나눴을 때).</li>
+     *   <li>식사 규칙은 맛집(RESTAURANT)·카페(CAFE)가 모든 지역의 후보에 있을 때만 넣는다
+     *       (없는 장소를 요구하면 형식 오류가 난다).
      *       시간대 배치는 서버가 하므로 여기서는 개수만 정한다.</li>
      *   <li>preferences 는 이름 없이 보내므로 순서대로 "참여자1, 참여자2" 로 부르게 한다.</li>
      * </ul>
@@ -168,7 +168,7 @@ public class ExternalAiGateway implements AiGateway {
                 + "- attractionNo 는 candidates 에 있는 번호만 쓴다. 한 대안 안에서 같은 장소를 두 번 쓰지 않는다.\n"
                 + "- stayMinutes 는 후보의 stayMinutes 를 기본으로 쓴다. 하루 체류 시간 합은 12시간 이하.\n"
                 + regionRules(input)
-                + mealRules(input.candidates())
+                + mealRules(input)
                 + "- preferences 는 참여자별 관심 분야다. 순서대로 참여자1, 참여자2 … 로 부른다.\n"
                 + "- 대안마다 참여자 한 명 한 명에게 그 사람 관심 분야 태그를 가진 장소가 최소 1곳씩 있어야 한다.\n"
                 + "- reason 에는 참여자마다 어떤 장소가 그 사람 취향에 맞는지 언급한다. "
@@ -179,20 +179,27 @@ public class ExternalAiGateway implements AiGateway {
                 + "\n\n출력 형식 (AiPlanResult):\n" + FORMAT;
     }
 
-    /** 권역이 있으면: 한 대안은 한 권역에서, 부족하면 가장 가까운 권역 하나만 더. 두 대안은 다른 권역 중심. */
+    /** 지역이 있으면: 첫 번째 대안은 첫 지역, 두 번째 대안은 둘째 지역의 후보만 쓴다. 지역은 서버가 가까운 곳끼리 묶었다. */
     private static String regionRules(AiPlanInput input) {
         if (input.regions() == null || input.regions().isEmpty()) {
             return "";
         }
-        return "- 후보마다 region(권역)이 있다. 같은 권역은 서로 가깝다. 한 대안의 장소는 한 권역에서 고른다.\n"
-                + "- 한 권역만으로 다른 규칙을 못 맞추면 regions 의 nearest 권역 하나만 더 쓴다. 그 밖의 권역은 쓰지 않는다.\n"
-                + "- 두 대안은 서로 다른 권역을 중심으로 고른다.\n";
+        StringBuilder rules = new StringBuilder("- 후보마다 region(지역)이 있다. 같은 지역의 장소는 서로 가깝다. "
+                + "한 대안의 장소는 모두 한 지역에서 고른다.\n");
+        for (int i = 0; i < input.regions().size(); i++) {
+            rules.append("- options[").append(i).append("] 은 region ").append(input.regions().get(i).name())
+                    .append(" 후보만 쓴다.\n");
+        }
+        return rules.toString();
     }
 
-    /** 후보에 있는 식당·카페에 맞춰 식사 장소 개수 규칙을 만든다. 둘 다 없으면 빈 문자열. */
-    private static String mealRules(List<Candidate> candidates) {
-        boolean hasRestaurant = candidates.stream().anyMatch(c -> c.interestTags().contains(InterestTag.RESTAURANT));
-        boolean hasCafe = candidates.stream().anyMatch(c -> c.interestTags().contains(InterestTag.CAFE));
+    /**
+     * 후보에 있는 식당·카페에 맞춰 식사 장소 개수 규칙을 만든다. 둘 다 없으면 빈 문자열.
+     * 지역이 있으면 모든 지역에 있어야 있는 것으로 본다 (한 지역에만 있으면 다른 대안이 규칙을 지킬 수 없다).
+     */
+    private static String mealRules(AiPlanInput input) {
+        boolean hasRestaurant = everyRegionHas(input, InterestTag.RESTAURANT);
+        boolean hasCafe = everyRegionHas(input, InterestTag.CAFE);
         if (!hasRestaurant && !hasCafe) {
             return "";
         }
@@ -207,6 +214,15 @@ public class ExternalAiGateway implements AiGateway {
             rules.append("- 카페(CAFE)는 대안마다 최대 2곳.\n");
         }
         return rules.toString();
+    }
+
+    /** 지역이 없으면 후보 전체에, 있으면 지역마다 그 태그를 가진 후보가 있는지. */
+    private static boolean everyRegionHas(AiPlanInput input, InterestTag tag) {
+        if (input.regions() == null || input.regions().isEmpty()) {
+            return input.candidates().stream().anyMatch(c -> c.interestTags().contains(tag));
+        }
+        return input.regions().stream().allMatch(region -> input.candidates().stream()
+                .anyMatch(c -> region.name().equals(c.region()) && c.interestTags().contains(tag)));
     }
 
     /** Responses API(output_text 또는 output[].content[].text)와 chat/completions 응답에서 모델 출력 글을 꺼낸다. */

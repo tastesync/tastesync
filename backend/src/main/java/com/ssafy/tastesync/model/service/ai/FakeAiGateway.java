@@ -19,6 +19,7 @@ import com.ssafy.tastesync.model.service.ai.dto.Candidate;
  * 번호를 고정하면 여행마다 달라지는 후보 30곳에 없어서 결과 확인에서 거절되기 때문이다 (5일차 안건 N3).
  * 분석 UC-16 시나리오처럼 대안 1은 첫 후보에서 가장 가까운 곳을 차례로 골라 간격을 넉넉히(2시간) 두어
  * 대개 통과하고, 대안 2는 남은 후보를 받은 순서대로 넣고 간격을 10분으로 좁혀 이동 시간 오류가 난다.
+ * 입력에 지역(regions)이 있으면 대안 1은 첫 지역, 대안 2는 둘째 지역의 후보에서만 고른다 (결과 확인 규칙과 같다).
  */
 @Component
 @ConditionalOnExpression("'${ai.api-key:}' == ''")
@@ -33,18 +34,27 @@ public class FakeAiGateway implements AiGateway {
 
     @Override
     public AiPlanResult generate(AiPlanInput input) {
-        List<Candidate> remaining = new ArrayList<>(input.candidates());
+        List<Candidate> used = new ArrayList<>();
         List<AiOption> options = new ArrayList<>();
         boolean nearestFirst = true;
-        for (AiOption option : preset.options()) {
+        for (int index = 0; index < preset.options().size(); index++) {
+            AiOption option = preset.options().get(index);
+            List<Candidate> pool = pool(input, index);
+            List<Candidate> remaining = new ArrayList<>(pool);
+            remaining.removeAll(used);
             List<AiItem> items = new ArrayList<>();
             Candidate previous = null;
             for (AiItem slot : option.items()) {
                 if (remaining.isEmpty()) {
-                    remaining.addAll(input.candidates());
+                    remaining.addAll(pool);
+                    items.forEach(item -> remaining.removeIf(c -> c.attractionNo().equals(item.attractionNo())));
+                }
+                if (remaining.isEmpty()) {
+                    break;
                 }
                 Candidate picked = nearestFirst && previous != null ? nearest(previous, remaining) : remaining.getFirst();
                 remaining.remove(picked);
+                used.add(picked);
                 items.add(new AiItem(picked.attractionNo(), slot.visitTime(), slot.stayMinutes()));
                 previous = picked;
             }
@@ -52,6 +62,15 @@ public class FakeAiGateway implements AiGateway {
             nearestFirst = false;
         }
         return new AiPlanResult(options);
+    }
+
+    /** 대안 index 가 고를 수 있는 후보. 지역이 있으면 그 순서의 지역 후보, 없으면 전체. */
+    private static List<Candidate> pool(AiPlanInput input, int index) {
+        if (input.regions() == null || input.regions().size() <= index) {
+            return input.candidates();
+        }
+        String region = input.regions().get(index).name();
+        return input.candidates().stream().filter(candidate -> region.equals(candidate.region())).toList();
     }
 
     /** 순서만 비교하므로 위경도 차이의 제곱합을 쓴다. 좌표가 없으면 가장 먼 것으로 본다. */

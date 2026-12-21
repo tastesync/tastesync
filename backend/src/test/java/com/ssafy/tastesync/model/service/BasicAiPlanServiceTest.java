@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
@@ -43,6 +44,7 @@ import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
+import com.ssafy.tastesync.model.service.ai.dto.Region;
 import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
 import com.ssafy.tastesync.model.service.route.RoutePlanner;
 import com.ssafy.tastesync.model.service.route.TravelTimes;
@@ -70,7 +72,7 @@ class BasicAiPlanServiceTest {
     private final AttractionService attractionService = mock(AttractionService.class);
     private final BasicAiPlanService service = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
             candidateSelector, aiGateway, validationService, attractionService,
-            new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
+            new AiProperties(20, 30, 1, 30, 5, null, null, null, 0, 0), new RoutePlanner(TRAVEL_TIMES));
 
     private final List<Candidate> candidates = new ArrayList<>();
 
@@ -215,7 +217,7 @@ class BasicAiPlanServiceTest {
             given(failing.generate(any())).willThrow(new BusinessException(code));
             BasicAiPlanService failingService = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
                     candidateSelector, failing, validationService, attractionService,
-                    new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
+                    new AiProperties(20, 30, 1, 30, 5, null, null, null, 0, 0), new RoutePlanner(TRAVEL_TIMES));
 
             assertThatThrownBy(() -> failingService.create(MNO, TRIP_ID, DAY_ID))
                     .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(code));
@@ -278,6 +280,58 @@ class BasicAiPlanServiceTest {
         assertThat(items).extracting(ScheduleItem::attractionNo).containsExactly(201L, 202L, 203L, 204L);
         assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
                 LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 30));
+    }
+
+    @Test
+    void create_regions_eachOptionFromOneRegion_ok() {
+        givenRegionalCandidates();
+        // 대안 순서가 B, A 로 와도 받는다
+        given(aiGateway.generate(any())).willReturn(result(option(105, 106, 107, 108), option(101, 102, 103, 104)));
+
+        AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID);
+
+        assertThat(response.plans()).hasSize(2);
+        verify(aiGateway, times(1)).generate(any());
+    }
+
+    @Test
+    void create_regions_optionMixesRegions_retriesThenI002() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 105), option(106, 107, 108, 104)));
+
+        assertResCode(ResCode.I002);
+        verify(aiGateway, times(2)).generate(any());
+    }
+
+    @Test
+    void create_regions_bothOptionsSameRegion_I002() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(104, 103, 102, 101)));
+
+        assertResCode(ResCode.I002);
+    }
+
+    @Test
+    void create_regions_passedToAi() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(105, 106, 107, 108)));
+
+        service.create(MNO, TRIP_ID, DAY_ID);
+
+        verify(aiGateway).generate(argThat(input -> input.regions().equals(
+                List.of(new Region("A", 4), new Region("B", 4)))
+                && input.candidates().stream().allMatch(c -> c.region() != null)));
+    }
+
+    /** 101~104 는 지역 A, 105~108 은 지역 B. */
+    private void givenRegionalCandidates() {
+        List<Candidate> regional = new ArrayList<>();
+        for (long no = 101; no <= 108; no++) {
+            regional.add(candidate(no, "33.4", "126.5").withRegion(no <= 104 ? "A" : "B"));
+        }
+        given(candidateSelector.select(any())).willReturn(new CandidateSet(regional,
+                List.of(new AnonymousPreference(List.of(InterestTag.SEA))),
+                List.of(new Region("A", 4), new Region("B", 4))));
     }
 
     @Test
