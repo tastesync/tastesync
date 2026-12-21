@@ -25,8 +25,9 @@ import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
 
 /**
- * 점수 = 평균 일치도 + 최소 개인 일치도 (개인 일치도는 겹치면 1, 아니면 0). 동점은 무작위라서
+ * 점수 = 평균 일치도 + 최소 개인 일치도 (개인 일치도는 그 사람 태그 중 겹치는 비율). 동점은 무작위라서
  * 순서를 확인하는 테스트는 점수가 모두 다르거나, 동점끼리는 집합으로만 확인한다.
+ * 고르는 순서: 모두 만족(최대 절반) → 일부만 만족하는 곳을 사람별로 고르게 → 나머지.
  */
 class CandidateSelectorTest {
 
@@ -42,23 +43,104 @@ class CandidateSelectorTest {
     }
 
     @Test
-    void select_ranksByAverageAndMinimumMatch() {
+    void select_commonFirstThenEachMemberInTurn() {
         // 참여자: [SEA, CAFE], [SEA], [NATURE]
         givenPreferences("SEA,CAFE", "SEA", "NATURE");
         givenPool(
-                attraction(1L, "HISTORY"),          // 0,0,0 → 0
-                attraction(2L, "SEA,NATURE"),       // 1,1,1 → 1 + 1 = 2
-                attraction(3L, "NATURE"),           // 0,0,1 → 0.33
-                attraction(4L, "SEA"),              // 1,1,0 → 0.67
-                attraction(5L, "CAFE"),             // 1,0,0 → 0.33
-                attraction(6L, "SHOPPING"));        // 0
+                attraction(1L, "HISTORY"),          // 아무와도 안 겹침
+                attraction(2L, "SEA,NATURE"),       // 모두 만족
+                attraction(3L, "NATURE"),           // 3번째 사람만
+                attraction(4L, "SEA"),              // 1·2번째 사람
+                attraction(5L, "CAFE"),             // 1번째 사람만
+                attraction(6L, "SHOPPING"));        // 아무와도 안 겹침
 
         List<Long> order = selector(30).select(trip()).candidates().stream().map(Candidate::attractionNo).toList();
 
+        // 모두 만족 → 1번째 사람(SEA) → 3번째 사람 → 1번째 사람(CAFE) → 나머지
         assertThat(order).hasSize(6);
-        assertThat(order.subList(0, 2)).containsExactly(2L, 4L);
-        assertThat(order.subList(2, 4)).containsExactlyInAnyOrder(3L, 5L);
+        assertThat(order.subList(0, 4)).containsExactly(2L, 4L, 3L, 5L);
         assertThat(order.subList(4, 6)).containsExactlyInAnyOrder(1L, 6L);
+    }
+
+    @Test
+    void select_threeMembers_commonHalfThenFiveEach() {
+        // 사용자 예: 모두 만족 15곳, 나머지는 사람마다 자기 태그로 5곳씩
+        givenPreferences("SEA", "HISTORY", "NATURE");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(attractions(1, 20, "SEA,HISTORY,NATURE"));
+        pool.addAll(attractions(101, 10, "SEA"));
+        pool.addAll(attractions(201, 10, "HISTORY"));
+        pool.addAll(attractions(301, 10, "NATURE"));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        List<Candidate> candidates = selector(30).select(trip()).candidates();
+
+        assertThat(candidates).hasSize(30);
+        assertThat(countExactTags(candidates, "SEA,HISTORY,NATURE")).isEqualTo(15);
+        assertThat(countExactTags(candidates, "SEA")).isEqualTo(5);
+        assertThat(countExactTags(candidates, "HISTORY")).isEqualTo(5);
+        assertThat(countExactTags(candidates, "NATURE")).isEqualTo(5);
+    }
+
+    @Test
+    void select_sharedTagAbundant_doesNotFillAllSlots() {
+        // A[SEA, CAFE], B[CAFE, HISTORY]: 카페는 모두 만족이라 예전에는 30곳이 카페로 찼다
+        givenPreferences("SEA,CAFE", "CAFE,HISTORY");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(attractions(1, 40, "CAFE"));
+        pool.addAll(attractions(101, 10, "SEA"));
+        pool.addAll(attractions(201, 10, "HISTORY"));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        List<Candidate> candidates = selector(30).select(trip()).candidates();
+
+        assertThat(candidates).hasSize(30);
+        assertThat(countExactTags(candidates, "CAFE")).isEqualTo(15);
+        assertThat(countExactTags(candidates, "SEA")).isGreaterThanOrEqualTo(7);
+        assertThat(countExactTags(candidates, "HISTORY")).isGreaterThanOrEqualTo(7);
+    }
+
+    @Test
+    void select_memberRunsOut_othersTakeTheRest() {
+        // B 의 역사 장소가 2곳뿐이면 남는 자리는 A 쪽과 나머지로 채운다
+        givenPreferences("SEA", "HISTORY");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(attractions(1, 20, "SEA"));
+        pool.addAll(attractions(101, 2, "HISTORY"));
+        pool.addAll(attractions(201, 20, "SHOPPING"));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        List<Candidate> candidates = selector(30).select(trip()).candidates();
+
+        assertThat(candidates).hasSize(30);
+        assertThat(countExactTags(candidates, "HISTORY")).isEqualTo(2);
+        assertThat(countExactTags(candidates, "SEA")).isEqualTo(20);
+    }
+
+    @Test
+    void select_singleMember_rotatesOwnTags() {
+        // 한 사람이 [CAFE, NIGHT_VIEW]: 카페가 많아도 야경을 번갈아 넣는다
+        givenPreferences("CAFE,NIGHT_VIEW");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(attractions(1, 50, "CAFE"));
+        pool.addAll(attractions(101, 5, "NIGHT_VIEW"));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        List<Candidate> candidates = selector(10).select(trip()).candidates();
+
+        // 점수 순이면 야경은 거의 안 들어온다. 번갈아 고르므로 10곳 중 4곳 이상이다
+        assertThat(candidates).hasSize(10);
+        assertThat(countExactTags(candidates, "NIGHT_VIEW")).isGreaterThanOrEqualTo(4);
+    }
+
+    @Test
+    void select_scoresByMatchRatio() {
+        // 한 사람이 [SEA, CAFE]: 둘 다 겹치는 곳(2점)이 하나만 겹치는 곳(1점)보다 먼저다
+        givenPreferences("SEA,CAFE");
+        givenPool(attraction(1L, "SEA"), attraction(2L, "SEA,CAFE"), attraction(3L, "HISTORY"),
+                attraction(4L, "NATURE"), attraction(5L, "SHOPPING"));
+
+        assertThat(selector(30).select(trip()).candidates().getFirst().attractionNo()).isEqualTo(2L);
     }
 
     @Test
@@ -149,6 +231,21 @@ class CandidateSelectorTest {
 
     private void givenPool(Attraction... attractions) {
         given(attractionDao.findTagged(JEJU)).willReturn(List.of(attractions));
+    }
+
+    /** 번호 from 부터 count 곳, 모두 같은 태그. */
+    private static List<Attraction> attractions(long from, int count, String tags) {
+        List<Attraction> list = new ArrayList<>();
+        for (long no = from; no < from + count; no++) {
+            list.add(attraction(no, tags));
+        }
+        return list;
+    }
+
+    /** 태그가 정확히 csv 와 같은 후보 수. */
+    private static long countExactTags(List<Candidate> candidates, String csv) {
+        List<InterestTag> tags = InterestTag.fromCsv(csv);
+        return candidates.stream().filter(candidate -> candidate.interestTags().equals(tags)).count();
     }
 
     private static Trip trip() {
