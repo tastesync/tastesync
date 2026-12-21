@@ -41,8 +41,8 @@ public class TravelTimeRule implements ValidationRule {
             if (item.visitTime() == null || item.stayMinutes() == null) {
                 continue;
             }
-            if (previous != null && hasCoordinates(previous) && hasCoordinates(item)) {
-                double requiredMinutes = haversineKm(previous, item) / properties.averageSpeedKmh() * 60;
+            if (previous != null) {
+                double requiredMinutes = travelMinutes(previous, item, properties.averageSpeedKmh());
                 int gapMinutes = startMinutes(item) - (startMinutes(previous) + previous.stayMinutes());
                 if (requiredMinutes > 0 && gapMinutes < requiredMinutes) {
                     String message = MESSAGE_FORMAT.formatted((int) Math.ceil(requiredMinutes));
@@ -54,8 +54,19 @@ public class TravelTimeRule implements ValidationRule {
         return issues;
     }
 
+    /**
+     * 두 장소 사이 이동에 필요한 시간(분, 소수). 이 규칙과 같은 계산이 필요한 곳(AI 대안 시각 조정)도 쓴다.
+     * 둘 중 하나라도 좌표가 없으면 0 이다.
+     */
+    public static double travelMinutes(ScheduleItem from, ScheduleItem to, int averageSpeedKmh) {
+        if (!hasCoordinates(from) || !hasCoordinates(to)) {
+            return 0;
+        }
+        return haversineKm(from, to) / averageSpeedKmh * 60;
+    }
+
     /** 두 장소 사이의 직선거리(km). 하버사인 공식. */
-    private double haversineKm(ScheduleItem from, ScheduleItem to) {
+    private static double haversineKm(ScheduleItem from, ScheduleItem to) {
         double lat1 = Math.toRadians(from.latitude().doubleValue());
         double lat2 = Math.toRadians(to.latitude().doubleValue());
         double dLat = lat2 - lat1;
