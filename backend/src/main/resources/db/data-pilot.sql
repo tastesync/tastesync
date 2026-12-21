@@ -12,6 +12,7 @@
 --   3. 태그: 관광공사 분류 코드(lcls_systm1~3)가 있으면 대응표로 기본 태그를 정하고,
 --      없으면 유형과 이름 키워드 규칙으로 정한다. 이름 키워드로 태그를 더 붙인다 (최대 3개)
 --   4. tag_source = 'MANUAL' 로 넣어 F14 동기화가 덮어쓰지 않게 한다
+--   5. 본섬 밖(추자도·우도·가파도)과 좌표·주소가 어긋난 곳은 태그·체류 시간·비용을 비운다 (AI 후보 제외, 4-1)
 --
 -- 카페는 덤프에 따로 유형이 없어 음식점(39) 중 분류 코드(FD05)나 이름 키워드로 가린다.
 -- =====================================================================
@@ -2226,15 +2227,37 @@ UPDATE `attractions` SET `interest_tags` = CONCAT(`interest_tags`, ',SHOPPING')
    AND `title` REGEXP '시장|아울렛|면세|쇼핑|오일장';
 
 -- ---------------------------------------------------------------------
+-- 4-1. AI 후보 제외 (태그·체류 시간·비용을 비운다)
+--    이동 시간 계산은 배 시간을 몰라 본섬 밖 장소가 섞이면 실제와 다르게 나온다.
+--    비운 장소도 검색·상세·직접 추가는 그대로 되고, 일정에 넣으면 체류 시간·비용 기본값만 빈다.
+--    - 좌표가 본섬 범위(위도 33.1~33.6, 경도 126.1~127.0) 밖: 추자도 6곳, 좌표 오류 1곳(버디프렌즈 플래닛)
+--    - 주소가 '제주'로 시작하지 않음: 1곳(스시애월, 부산 주소)
+--    - 배를 타야 하는 섬: 우도(우도면) 28곳, 가파도(가파리) 1곳
+-- ---------------------------------------------------------------------
+UPDATE `attractions`
+   SET `interest_tags` = NULL, `default_stay_minutes` = NULL, `estimated_cost` = NULL
+ WHERE `sido_code` = 39
+   AND (`latitude` NOT BETWEEN 33.1 AND 33.6
+        OR `longitude` NOT BETWEEN 126.1 AND 127.0
+        OR `address` NOT LIKE '제주%'
+        OR `address` LIKE '%우도면%'
+        OR `address` LIKE '%가파리%');
+
+-- ---------------------------------------------------------------------
 -- 5. 손 입력 표시
 -- ---------------------------------------------------------------------
 UPDATE `attractions` SET `tag_source` = 'MANUAL'
  WHERE `sido_code` = 39 AND `interest_tags` IS NOT NULL;
 
 -- ---------------------------------------------------------------------
--- 확인 (기대: 제주 2,323건. 유형 12·14·28·38·39 는 태그·체류 시간·비용이 모두 있고,
---       15·25·32 는 모두 NULL)
+-- 확인 (기대: 제주 2,323건. 유형 12·14·28·38·39 는 4-1 제외 장소를 빼면
+--       태그·체류 시간·비용이 모두 있고, 15·25·32 는 모두 NULL)
 -- ---------------------------------------------------------------------
 -- SELECT content_type_id, COUNT(*) AS total, COUNT(interest_tags) AS tagged,
 --        COUNT(default_stay_minutes) AS with_stay, COUNT(estimated_cost) AS with_cost
 --   FROM attractions WHERE sido_code = 39 GROUP BY content_type_id;
+--
+-- 4-1 제외 장소 (기대: 추자도 6, 좌표 오류 1, 부산 주소 1, 우도 28, 가파도 1)
+-- SELECT attraction_no, content_type_id, title, address, latitude, longitude
+--   FROM attractions
+--  WHERE sido_code = 39 AND content_type_id IN (12, 14, 28, 38, 39) AND interest_tags IS NULL;
