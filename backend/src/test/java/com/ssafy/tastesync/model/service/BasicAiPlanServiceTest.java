@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
+import com.ssafy.tastesync.config.ValidationProperties;
 import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dto.Trip;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
@@ -42,6 +43,7 @@ import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
+import com.ssafy.tastesync.model.service.validation.TravelTimeRule;
 import com.ssafy.tastesync.model.service.validation.ValidationService;
 
 /**
@@ -63,7 +65,7 @@ class BasicAiPlanServiceTest {
     private final AttractionService attractionService = mock(AttractionService.class);
     private final BasicAiPlanService service = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
             candidateSelector, aiGateway, validationService, attractionService,
-            new AiProperties(20, 30, 1, 30, 5, null, null, null));
+            new AiProperties(20, 30, 1, 30, 5, null, null, null), new ValidationProperties(30, 12));
 
     private final List<Candidate> candidates = new ArrayList<>();
 
@@ -192,13 +194,68 @@ class BasicAiPlanServiceTest {
             given(failing.generate(any())).willThrow(new BusinessException(code));
             BasicAiPlanService failingService = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
                     candidateSelector, failing, validationService, attractionService,
-                    new AiProperties(20, 30, 1, 30, 5, null, null, null));
+                    new AiProperties(20, 30, 1, 30, 5, null, null, null), new ValidationProperties(30, 12));
 
             assertThatThrownBy(() -> failingService.create(MNO, TRIP_ID, DAY_ID))
                     .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(code));
             verify(failing, times(1)).generate(any());
         }
         verify(validationService, never()).validateDay(any());
+    }
+
+    @Test
+    void create_gapShorterThanTravel_delaysVisitTimeToPassValidation() {
+        // 201 → 202 는 약 20km (30km/h 로 약 40분). AI 는 10분만 두었다.
+        givenCandidates(
+                candidate(201, "33.5000", "126.5000"), candidate(202, "33.5000", "126.7158"),
+                candidate(203, "33.5000", "126.7160"), candidate(204, "33.5000", "126.5000"));
+        given(aiGateway.generate(any())).willReturn(result(
+                new AiOption("t", "r", List.of(item(201, "09:00", 60), item(202, "10:10", 60),
+                        item(203, "11:20", 60), item(204, "12:30", 60))),
+                option(201, 202, 203, 204)));
+
+        List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
+
+        assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(items.get(1).visitTime()).isAfter(LocalTime.of(10, 10));
+        assertThat(items).allSatisfy(item -> assertThat(item.visitTime().getMinute() % 5).isZero());
+        // 검진과 같은 계산이므로 이동 시간 오류가 남지 않는다
+        assertThat(new TravelTimeRule(new ValidationProperties(30, 12)).check(items)).isEmpty();
+        assertThat(new TravelTimeRule(new ValidationProperties(30, 12))
+                .check(service.create(MNO, TRIP_ID, DAY_ID).plans().get(1).items())).isEmpty();
+    }
+
+    @Test
+    void create_enoughGap_keepsAiTime() {
+        // 저녁 야경처럼 AI 가 일부러 비워 둔 시간은 당기지 않는다
+        givenCandidates(
+                candidate(201, "33.5000", "126.5000"), candidate(202, "33.5000", "126.5100"),
+                candidate(203, "33.5000", "126.5200"), candidate(204, "33.5000", "126.5300"));
+        given(aiGateway.generate(any())).willReturn(result(
+                new AiOption("t", "r", List.of(item(201, "09:00", 60), item(202, "11:00", 60),
+                        item(203, "13:00", 60), item(204, "19:00", 60))),
+                option(201, 202, 203, 204)));
+
+        List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
+
+        assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
+                LocalTime.of(9, 0), LocalTime.of(11, 0), LocalTime.of(13, 0), LocalTime.of(19, 0));
+    }
+
+    @Test
+    void create_overlapWithoutCoordinates_startsAfterPreviousEnds() {
+        givenCandidates(candidate(201, null, null), candidate(202, null, null), candidate(203, null, null),
+                candidate(204, null, null));
+        given(aiGateway.generate(any())).willReturn(result(
+                new AiOption("t", "r", List.of(item(201, "09:00", 90), item(202, "10:00", 60),
+                        item(203, "11:30", 60), item(204, "12:31", 60))),
+                option(201, 202, 203, 204)));
+
+        List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
+
+        // 202: 10:30 으로 늦춤 → 203: 11:30 그대로 → 204: 12:31 그대로 (앞이 12:30 에 끝남)
+        assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
+                LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 31));
     }
 
     @Test
@@ -211,6 +268,17 @@ class BasicAiPlanServiceTest {
     private void assertResCode(ResCode expected) {
         assertThatThrownBy(() -> service.create(MNO, TRIP_ID, DAY_ID))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(expected));
+    }
+
+    private void givenCandidates(Candidate... list) {
+        given(candidateSelector.select(any())).willReturn(new CandidateSet(List.of(list),
+                List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
+    }
+
+    /** 체류 60분, 비용 5,000원. 좌표가 null 이면 좌표 없음. */
+    private static Candidate candidate(long no, String latitude, String longitude) {
+        return new Candidate(no, "장소" + no, List.of(InterestTag.SEA), 60, 5000,
+                latitude == null ? null : new BigDecimal(latitude), longitude == null ? null : new BigDecimal(longitude));
     }
 
     private static AiPlanResult result(AiOption... options) {
