@@ -9,7 +9,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +25,11 @@ import org.springframework.web.client.RestClient;
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
+import com.ssafy.tastesync.model.dto.enums.InterestTag;
+import com.ssafy.tastesync.model.service.ai.dto.AiPlanInput;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
+import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
+import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -81,6 +88,36 @@ class ExternalAiGatewayTest {
     }
 
     @Test
+    void prompt_restaurantAndCafe_hasLunchDinnerAndCafeRules() {
+        String prompt = gateway.prompt(inputWithTags(InterestTag.RESTAURANT, InterestTag.CAFE, InterestTag.SEA));
+
+        assertThat(prompt).contains("11:30~13:30 사이에 맛집(RESTAURANT)", "17:30~19:30 사이에 맛집(RESTAURANT)",
+                "카페(CAFE)는 하루 최대 2곳, 14:00~16:00", "연달아 두지 않는다");
+    }
+
+    @Test
+    void prompt_cafeOnly_lunchAtCafeWithoutDinnerRule() {
+        String prompt = gateway.prompt(inputWithTags(InterestTag.CAFE, InterestTag.SEA));
+
+        assertThat(prompt).contains("11:30~13:30 사이에 카페(CAFE)", "하루 최대 2곳");
+        assertThat(prompt).doesNotContain("17:30~19:30");
+    }
+
+    @Test
+    void prompt_noRestaurantOrCafe_noMealRules() {
+        String prompt = gateway.prompt(inputWithTags(InterestTag.SEA, InterestTag.NATURE));
+
+        assertThat(prompt).doesNotContain("점심", "저녁:", "연달아");
+    }
+
+    @Test
+    void prompt_alwaysAsksFairnessAndNearbyOrder() {
+        String prompt = gateway.prompt(AiTestData.input(5));
+
+        assertThat(prompt).contains("참여자1, 참여자2", "최소 1곳씩", "참여자마다 어떤 장소", "가까운 장소끼리");
+    }
+
+    @Test
     void generate_brokenJson_I002() {
         server.expect(requestTo(URL)).andRespond(withSuccess("{\"output_text\":\"일정입니다 {\"}", MediaType.APPLICATION_JSON));
 
@@ -112,5 +149,16 @@ class ExternalAiGatewayTest {
         assertThatThrownBy(() -> gateway.generate(AiTestData.input(5)))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(expected))
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain(KEY));
+    }
+
+    /** 태그마다 후보 한 곳 (번호 101 부터). 참여자는 SEA 한 명. */
+    private static AiPlanInput inputWithTags(InterestTag... tags) {
+        List<Candidate> candidates = new ArrayList<>();
+        for (InterestTag tag : tags) {
+            long no = 101 + candidates.size();
+            candidates.add(new Candidate(no, "장소" + no, List.of(tag), 60, 5000,
+                    new BigDecimal("33.4996"), new BigDecimal("126.5312")));
+        }
+        return new AiPlanInput(candidates, List.of(new AnonymousPreference(List.of(InterestTag.SEA))));
     }
 }
