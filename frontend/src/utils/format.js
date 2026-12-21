@@ -75,6 +75,17 @@ export function formatDuration(minutes) {
   return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`
 }
 
+/** 앞 장소에서 오는 자동차 이동 시간. 모르면(첫 항목, 좌표 없음) 빈 문자열. 예: '↓ 차로 25분' */
+export function formatTravel(minutes) {
+  if (minutes == null) return ''
+  return minutes === 0 ? '↓ 바로 옆' : `↓ 차로 ${formatDuration(minutes)}`
+}
+
+/** 구간 이동 시간 합(분). 모르는 구간은 뺀다. */
+export function sumTravel(travelMinutes) {
+  return (travelMinutes ?? []).reduce((sum, minutes) => sum + (minutes ?? 0), 0)
+}
+
 /** 일정 항목 한 줄 요약. '09:30 · 1시간 30분 · 무료', 비용이 없으면 '비용 미입력' */
 export function formatItemMeta(item) {
   const cost = item.cost == null ? '비용 미입력' : item.cost === 0 ? '무료' : `${formatWon(item.cost)}원`

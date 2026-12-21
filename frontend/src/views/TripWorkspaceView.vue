@@ -21,8 +21,10 @@ import {
   formatMonthDay,
   formatMonthDayDot,
   formatPeriodShort,
+  formatTravel,
   formatWon,
   objectParticle,
+  sumTravel,
 } from '@/utils/format'
 
 /**
@@ -358,6 +360,10 @@ onMounted(async () => {
 const dayStayMinutes = computed(() =>
   (selectedDay.value?.items ?? []).reduce((sum, item) => sum + (item.stayMinutes ?? 0), 0),
 )
+/** 앞 장소에서 오는 자동차 이동 시간 (서버 travelMinutes, items 와 같은 순서). 끄는 중에는 순서가 달라 보이지 않는다. */
+const travelOf = (index) =>
+  dragItems.value ? null : (selectedDay.value?.travelMinutes?.[index] ?? null)
+const dayTravelMinutes = computed(() => sumTravel(selectedDay.value?.travelMinutes))
 const unknownCostCount = computed(
   () => (selectedDay.value?.items ?? []).filter((item) => item.cost == null).length,
 )
@@ -485,6 +491,7 @@ const issuesByOrder = computed(() => {
             <span class="summary-right">
               <ValidationBadge :validation="selectedDay.validation" compact />
               <span v-if="dayStayMinutes">하루 {{ formatDuration(dayStayMinutes) }}</span>
+              <span v-if="dayTravelMinutes">이동 {{ formatDuration(dayTravelMinutes) }}</span>
             </span>
           </div>
           <ul v-if="dayIssues.length" class="day-issues">
@@ -508,6 +515,9 @@ const issuesByOrder = computed(() => {
               <span class="handle" aria-hidden="true">⋮⋮</span>
               <span class="num">{{ index + 1 }}</span>
               <div class="item-body">
+                <span v-if="formatTravel(travelOf(index))" class="item-travel">{{
+                  formatTravel(travelOf(index))
+                }}</span>
                 <strong>
                   {{ item.placeName }}
                   <span v-if="!hasCoords(item)" class="tag">지도에 표시되지 않아요</span>
@@ -994,6 +1004,12 @@ const issuesByOrder = computed(() => {
 .item-meta {
   margin-top: 2px;
   font-size: 13px;
+  color: var(--text-sub);
+}
+.item-travel {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-sub);
 }
 .tag {
