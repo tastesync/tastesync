@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import * as preferenceApi from '@/api/preference'
 import * as scheduleApi from '@/api/schedule'
 import * as tripApi from '@/api/trip'
 import AppLogo from '@/components/common/AppLogo.vue'
@@ -11,6 +12,7 @@ import AttractionSearchPanel from '@/components/trip/AttractionSearchPanel.vue'
 import ItemFormDialog from '@/components/trip/ItemFormDialog.vue'
 import TripMap from '@/components/trip/TripMap.vue'
 import ValidationBadge from '@/components/validation/ValidationBadge.vue'
+import { useAuthStore } from '@/stores/auth'
 import { dayColor, hasCoords } from '@/utils/dayColors'
 import { takeDraft } from '@/utils/draft'
 import {
@@ -36,9 +38,16 @@ import {
  * B 담당과 맞물린 곳 (연동 후 채운다)
  * - 관광지 검색의 관심 분야 칩: 검색 API 에 관심 분야 조건이 생기면 유형 선택 대신 넣는다.
  * - "이 날 AI 대안 받기"(방장만): B 의 S05 화면 /trips/:tripId/days/:dayId/ai-plans 로 간다. (6일차 B 가 연결)
+ *
+ * 관심 분야 (F07, B 의 GET /preferences)
+ * - 내 관심 분야가 비어 있으면 상단에 안내 배너를 띄워 S04-d 로 보낸다. 동행자는 이 화면으로 먼저 들어오므로 꼭 보여야 한다.
+ * - 상단 바에 "관심 분야 n/m명"을 보여 주고, 누르면 참여자 화면(모든 사람의 태그)으로 간다.
+ * - 방장에게는 AI 버튼 옆에 아직 고르지 않은 사람을 알린다. 고르지 않은 사람은 AI 후보 점수에서 빠진다.
+ * - 관심 분야는 표시만 하므로 못 읽어도 일정 화면은 그대로 쓴다.
  */
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 
 const trip = ref(null)
 const loadError = ref('')
@@ -57,6 +66,27 @@ const AVATAR_COLORS = ['var(--accent-coral)', 'var(--accent-green)', 'var(--acce
 const avatars = computed(() => trip.value?.members.slice(0, 3) ?? [])
 const moreMembers = computed(() => Math.max(0, (trip.value?.members.length ?? 0) - 3))
 
+// ---------- 관심 분야 입력 현황 (F07) ----------
+/** [{ mno, name, interestTags, submitted }]. 못 읽었으면 null 이라 배너와 현황을 그리지 않는다. */
+const preferences = ref(null)
+const submittedCount = computed(() => preferences.value?.filter((member) => member.submitted).length ?? 0)
+const pendingMembers = computed(() => preferences.value?.filter((member) => !member.submitted) ?? [])
+const myPreferenceMissing = computed(() =>
+  Boolean(auth.member) && pendingMembers.value.some((member) => member.mno === auth.member.mno),
+)
+/** 방장에게 보여 줄 "아직 안 고른 사람" 이름 (나 빼고). */
+const pendingOthers = computed(() =>
+  pendingMembers.value.filter((member) => member.mno !== auth.member?.mno).map((member) => member.name),
+)
+
+async function loadPreferences() {
+  try {
+    preferences.value = await preferenceApi.getAll(route.params.tripId)
+  } catch {
+    preferences.value = null
+  }
+}
+
 async function loadTrip() {
   loadError.value = ''
   try {
@@ -67,7 +97,9 @@ async function loadTrip() {
     }
   } catch (failure) {
     loadError.value = failure.msg
+    return
   }
+  await loadPreferences()
 }
 
 // ---------- 알림 (화면 아래 가운데, 3초 뒤 사라짐) ----------
@@ -378,6 +410,15 @@ const issuesByOrder = computed(() => {
           </button>
         </div>
         <RouterLink
+          v-if="preferences"
+          :to="`/trips/${trip.tripId}/members`"
+          class="pref-status"
+          :class="{ done: submittedCount === preferences.length }"
+          :title="'관심 분야를 고른 사람 · 누르면 일행별 태그를 볼 수 있어요'"
+        >
+          관심 분야 {{ submittedCount }}/{{ preferences.length }}명
+        </RouterLink>
+        <RouterLink
           :to="`/trips/${trip.tripId}/members`"
           class="avatars"
           :title="trip.members.map((member) => member.name).join(', ')"
@@ -406,6 +447,13 @@ const issuesByOrder = computed(() => {
     </header>
 
     <p v-if="loadError" class="load-error error-msg" role="alert">{{ loadError }}</p>
+
+    <div v-if="trip && myPreferenceMissing" class="pref-banner" role="status">
+      <span>아직 내 관심 분야를 고르지 않았어요. 골라야 AI 대안에 내 취향이 반영돼요.</span>
+      <RouterLink :to="{ path: `/trips/${trip.tripId}/members`, query: { edit: 'preference' } }" class="btn btn-primary">
+        관심 분야 고르기
+      </RouterLink>
+    </div>
 
     <!-- 일정 탭 (S03-a·b) -->
     <main v-if="trip && tab === 'schedule'" class="schedule-grid">
@@ -500,6 +548,9 @@ const issuesByOrder = computed(() => {
                 이 날 AI 대안 받기
               </button>
             </div>
+            <p v-if="isOwner && pendingOthers.length" class="pref-pending">
+              {{ pendingOthers.join(', ') }}님은 아직 관심 분야를 고르지 않아 AI 대안에 반영되지 않아요
+            </p>
           </footer>
         </template>
       </section>
@@ -685,6 +736,45 @@ const issuesByOrder = computed(() => {
 .avatars {
   display: flex;
   text-decoration: none;
+}
+/* 관심 분야 입력 현황 (F07) */
+.pref-status {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--validation-warning);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--validation-warning-soft);
+  border-radius: var(--radius-pill);
+}
+.pref-status.done {
+  color: var(--validation-pass);
+  background: var(--validation-pass-soft);
+}
+.pref-banner {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+  background: var(--validation-warning-soft);
+  border-bottom: 1px solid var(--line);
+}
+.pref-banner .btn {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.pref-pending {
+  margin: 0;
+  font-size: 12px;
+  color: var(--validation-warning);
 }
 .avatar {
   display: flex;

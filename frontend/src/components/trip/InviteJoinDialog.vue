@@ -10,7 +10,7 @@ import { MAX_MEMBERS } from '@/utils/tripPolicy'
 
 /**
  * S02-d 초대 코드 입장 · S02-e 오류 2종 (화면 명세서 v3). 내 여행(S02)에서 연다.
- * 성공하면(이미 참여한 여행이어도) 그 여행의 작업 화면으로 간다.
+ * 처음 참여하면 관심 분야 고르기(S04-d)로, 이미 참여한 여행이면 그 여행의 작업 화면으로 간다.
  */
 const emit = defineEmits(['close'])
 const router = useRouter()
@@ -47,9 +47,10 @@ async function submit() {
   joining.value = true
   errorMsg.value = ''
   try {
-    const { tripId } = await inviteApi.join(code.value)
+    const { tripId, alreadyJoined } = await inviteApi.join(code.value)
     emit('close')
-    router.push(`/trips/${tripId}`)
+    // 처음 참여했으면 관심 분야부터 고르게 한다(S04-d). 이미 참여한 여행이면 작업 화면으로 간다.
+    router.push(alreadyJoined ? `/trips/${tripId}` : `/trips/${tripId}/members?edit=preference`)
   } catch (failure) {
     if (failure.status === 401) return
     errorMsg.value = toMessage(failure)

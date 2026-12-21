@@ -72,6 +72,8 @@ const rows = computed(() => {
   })
 })
 
+const mySubmitted = computed(() => rows.value.some((row) => row.mno === auth.member?.mno && row.submitted))
+
 onMounted(async () => {
   timer = setInterval(() => (now.value = new Date()), 60_000)
   await load()
@@ -200,7 +202,7 @@ async function issueCode() {
 
         <div class="page-actions">
           <RouterLink :to="{ path: membersPath, query: { edit: 'preference' } }" class="btn btn-secondary">
-            내 관심 분야 수정
+            {{ mySubmitted ? '내 관심 분야 수정' : '내 관심 분야 고르기' }}
           </RouterLink>
           <RouterLink :to="`/trips/${tripId}`" class="btn btn-primary">여행 작업 화면으로</RouterLink>
         </div>
