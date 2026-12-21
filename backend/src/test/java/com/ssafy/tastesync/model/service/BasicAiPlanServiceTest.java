@@ -43,6 +43,9 @@ import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
+import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
+import com.ssafy.tastesync.model.service.route.RoutePlanner;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
 import com.ssafy.tastesync.model.service.validation.TravelTimeRule;
 import com.ssafy.tastesync.model.service.validation.ValidationService;
 
@@ -50,6 +53,8 @@ import com.ssafy.tastesync.model.service.validation.ValidationService;
  * 교류도 4-18 순서와 명세 F08 의 오류·재요청 규칙. 후보는 101~110 (비용: 110 만 null).
  */
 class BasicAiPlanServiceTest {
+
+    private static final TravelTimes TRAVEL_TIMES = new TravelTimes(new FakeRouteGateway(), new ValidationProperties(30, 12));
 
     private static final Long MNO = 1L;
     private static final Long TRIP_ID = 10L;
@@ -65,7 +70,7 @@ class BasicAiPlanServiceTest {
     private final AttractionService attractionService = mock(AttractionService.class);
     private final BasicAiPlanService service = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
             candidateSelector, aiGateway, validationService, attractionService,
-            new AiProperties(20, 30, 1, 30, 5, null, null, null), new ValidationProperties(30, 12));
+            new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
 
     private final List<Candidate> candidates = new ArrayList<>();
 
@@ -114,6 +119,10 @@ class BasicAiPlanServiceTest {
         assertThat(first.itemTags()).containsOnlyKeys(101L, 102L, 103L, 104L);
         assertThat(first.itemTags().get(101L)).containsExactly(InterestTag.SEA);
         assertThat(response.plans().get(1).itemTags().keySet()).containsExactly(105L, 106L, 107L, 108L, 110L);
+        // 화면 표시용 구간 이동 시간: items 와 같은 길이, 첫 항목은 null
+        assertThat(first.travelMinutes()).hasSize(4);
+        assertThat(first.travelMinutes().getFirst()).isNull();
+        assertThat(first.travelMinutes().subList(1, 4)).doesNotContainNull();
         verify(validationService, times(2)).validateDay(any());
         verify(aiCallLimiter).acquire(MNO);
     }
@@ -174,8 +183,6 @@ class BasicAiPlanServiceTest {
         List<AiPlanResult> invalid = List.of(
                 result(option(101, 102, 103, 999), option(105, 106, 107, 108)),          // 후보 밖 번호
                 result(option(101, 102, 103, 101), option(105, 106, 107, 108)),          // 중복 장소
-                result(new AiOption("t", "r", List.of(item(101, "9:00", 60), item(102, "10:00", 60),
-                        item(103, "11:00", 60), item(104, "12:00", 60))), option(105, 106, 107, 108)), // 시각 형식
                 result(new AiOption("t", "r", List.of(item(101, "09:00", null), item(102, "10:00", 60),
                         item(103, "11:00", 60), item(104, "12:00", 60))), option(105, 106, 107, 108)), // 체류 없음
                 result(option(101, 102, 103), option(105, 106, 107, 108)),                // 3곳
@@ -188,13 +195,27 @@ class BasicAiPlanServiceTest {
     }
 
     @Test
+    void create_aiVisitTimeIgnored_dayStartsAtNine() {
+        // 방문 시각은 서버가 정하므로 AI 가 시각을 안 주거나 엉뚱하게 줘도 형식 오류가 아니다
+        given(aiGateway.generate(any())).willReturn(result(
+                new AiOption("t", "r", List.of(item(101, null, 60), item(102, "9:7", 60),
+                        item(103, "25:00", 60), item(104, "13:00", 60))),
+                option(105, 106, 107, 108)));
+
+        List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
+
+        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(items).extracting(ScheduleItem::attractionNo).containsExactlyInAnyOrder(101L, 102L, 103L, 104L);
+    }
+
+    @Test
     void create_timeoutOrProviderError_notRetried() {
         for (ResCode code : List.of(ResCode.I003, ResCode.I001)) {
             AiGateway failing = mock(AiGateway.class);
             given(failing.generate(any())).willThrow(new BusinessException(code));
             BasicAiPlanService failingService = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
                     candidateSelector, failing, validationService, attractionService,
-                    new AiProperties(20, 30, 1, 30, 5, null, null, null), new ValidationProperties(30, 12));
+                    new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
 
             assertThatThrownBy(() -> failingService.create(MNO, TRIP_ID, DAY_ID))
                     .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(code));
@@ -216,30 +237,30 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
+        // 순서와 시각은 서버가 정한다. 하루는 09:00 에 시작한다
         assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(9, 0));
-        assertThat(items.get(1).visitTime()).isAfter(LocalTime.of(10, 10));
         assertThat(items).allSatisfy(item -> assertThat(item.visitTime().getMinute() % 5).isZero());
         // 검진과 같은 계산이므로 이동 시간 오류가 남지 않는다
-        assertThat(new TravelTimeRule(new ValidationProperties(30, 12)).check(items)).isEmpty();
-        assertThat(new TravelTimeRule(new ValidationProperties(30, 12))
+        assertThat(new TravelTimeRule(TRAVEL_TIMES).check(items)).isEmpty();
+        assertThat(new TravelTimeRule(TRAVEL_TIMES)
                 .check(service.create(MNO, TRIP_ID, DAY_ID).plans().get(1).items())).isEmpty();
     }
 
     @Test
-    void create_enoughGap_keepsAiTime() {
-        // 저녁 야경처럼 AI 가 일부러 비워 둔 시간은 당기지 않는다
+    void create_nightViewPlace_movedToEndAfterSix() {
+        // AI 는 야경 장소(202)를 두 번째에 두었다
         givenCandidates(
-                candidate(201, "33.5000", "126.5000"), candidate(202, "33.5000", "126.5100"),
-                candidate(203, "33.5000", "126.5200"), candidate(204, "33.5000", "126.5300"));
-        given(aiGateway.generate(any())).willReturn(result(
-                new AiOption("t", "r", List.of(item(201, "09:00", 60), item(202, "11:00", 60),
-                        item(203, "13:00", 60), item(204, "19:00", 60))),
-                option(201, 202, 203, 204)));
+                candidate(201, "33.5000", "126.5000", InterestTag.SEA),
+                candidate(202, "33.5000", "126.5100", InterestTag.NIGHT_VIEW),
+                candidate(203, "33.5000", "126.5200", InterestTag.NATURE),
+                candidate(204, "33.5000", "126.5300", InterestTag.HISTORY));
+        given(aiGateway.generate(any())).willReturn(result(option(201, 202, 203, 204), option(201, 202, 203, 204)));
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
-                LocalTime.of(9, 0), LocalTime.of(11, 0), LocalTime.of(13, 0), LocalTime.of(19, 0));
+        assertThat(items.getLast().attractionNo()).isEqualTo(202L);
+        assertThat(items.getLast().visitTime()).isAfterOrEqualTo(LocalTime.of(18, 0));
+        assertThat(items).extracting(ScheduleItem::sortOrder).containsExactly(1, 2, 3, 4);
     }
 
     @Test
@@ -253,9 +274,10 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        // 202: 10:30 으로 늦춤 → 203: 11:30 그대로 → 204: 12:31 그대로 (앞이 12:30 에 끝남)
+        // 좌표가 없으면 이동 시간 0 으로 보고, 앞 장소가 끝나는 시각에 이어 붙인다 (순서는 그대로)
+        assertThat(items).extracting(ScheduleItem::attractionNo).containsExactly(201L, 202L, 203L, 204L);
         assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
-                LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 31));
+                LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 30));
     }
 
     @Test
@@ -275,9 +297,13 @@ class BasicAiPlanServiceTest {
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
     }
 
-    /** 체류 60분, 비용 5,000원. 좌표가 null 이면 좌표 없음. */
+    /** 체류 60분, 비용 5,000원, 태그 SEA. 좌표가 null 이면 좌표 없음. */
     private static Candidate candidate(long no, String latitude, String longitude) {
-        return new Candidate(no, "장소" + no, List.of(InterestTag.SEA), 60, 5000,
+        return candidate(no, latitude, longitude, InterestTag.SEA);
+    }
+
+    private static Candidate candidate(long no, String latitude, String longitude, InterestTag tag) {
+        return new Candidate(no, "장소" + no, List.of(tag), 60, 5000,
                 latitude == null ? null : new BigDecimal(latitude), longitude == null ? null : new BigDecimal(longitude));
     }
 

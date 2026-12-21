@@ -27,6 +27,7 @@ import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanInput;
+import com.ssafy.tastesync.model.service.ai.dto.Region;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
@@ -88,33 +89,46 @@ class ExternalAiGatewayTest {
     }
 
     @Test
-    void prompt_restaurantAndCafe_hasLunchDinnerAndCafeRules() {
+    void prompt_restaurantAndCafe_countsMealPlacesWithoutTimes() {
         String prompt = gateway.prompt(inputWithTags(InterestTag.RESTAURANT, InterestTag.CAFE, InterestTag.SEA));
 
-        assertThat(prompt).contains("11:30~13:30 사이에 맛집(RESTAURANT)", "17:30~19:30 사이에 맛집(RESTAURANT)",
-                "카페(CAFE)는 하루 최대 2곳, 14:00~16:00", "연달아 두지 않는다");
+        assertThat(prompt).contains("맛집(RESTAURANT) 장소를 대안마다 1곳", "맛집을 2곳 넣는다 (점심·저녁)",
+                "카페(CAFE)는 대안마다 최대 2곳");
+        assertThat(prompt).doesNotContain("11:30", "17:30", "14:00", "연달아");
     }
 
     @Test
-    void prompt_cafeOnly_lunchAtCafeWithoutDinnerRule() {
+    void prompt_cafeOnly_cafeInsteadOfLunch() {
         String prompt = gateway.prompt(inputWithTags(InterestTag.CAFE, InterestTag.SEA));
 
-        assertThat(prompt).contains("11:30~13:30 사이에 카페(CAFE)", "하루 최대 2곳");
-        assertThat(prompt).doesNotContain("17:30~19:30");
+        assertThat(prompt).contains("카페(CAFE) 장소를 대안마다 1곳 넣는다 (점심 대신)", "최대 2곳");
+        assertThat(prompt).doesNotContain("맛집(RESTAURANT) 장소를");
     }
 
     @Test
     void prompt_noRestaurantOrCafe_noMealRules() {
         String prompt = gateway.prompt(inputWithTags(InterestTag.SEA, InterestTag.NATURE));
 
-        assertThat(prompt).doesNotContain("점심", "저녁:", "연달아");
+        assertThat(prompt).doesNotContain("점심", "맛집(RESTAURANT) 장소를", "카페(CAFE) 장소를");
     }
 
     @Test
-    void prompt_alwaysAsksFairnessAndNearbyOrder() {
+    void prompt_selectsPlacesOnly_noTimeCalculation() {
         String prompt = gateway.prompt(AiTestData.input(5));
 
-        assertThat(prompt).contains("참여자1, 참여자2", "최소 1곳씩", "참여자마다 어떤 장소", "가까운 장소끼리");
+        assertThat(prompt).contains("장소만 고른다", "참여자1, 참여자2", "최소 1곳씩", "참여자마다 어떤 장소",
+                "순서 표현은 쓰지 않는다");
+        assertThat(prompt).doesNotContain("시속", "HH:mm", "visitTime", "09:00");
+    }
+
+    @Test
+    void prompt_withRegions_asksOneRegionPerOption() {
+        AiPlanInput input = new AiPlanInput(AiTestData.candidates(5), List.of(),
+                List.of(new Region("R1", "R2", 3), new Region("R2", "R1", 2)));
+
+        assertThat(gateway.prompt(input)).contains("한 대안의 장소는 한 권역에서", "nearest 권역 하나만",
+                "서로 다른 권역", "\"nearest\":\"R2\"");
+        assertThat(gateway.prompt(AiTestData.input(5))).doesNotContain("region(권역)");
     }
 
     @Test

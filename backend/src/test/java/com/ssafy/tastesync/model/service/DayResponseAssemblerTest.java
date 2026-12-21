@@ -3,12 +3,14 @@ package com.ssafy.tastesync.model.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.ssafy.tastesync.config.ValidationProperties;
 import com.ssafy.tastesync.model.dto.TripDay;
 import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.enums.RuleCode;
@@ -18,6 +20,7 @@ import com.ssafy.tastesync.model.dto.response.DayResponse;
 import com.ssafy.tastesync.model.dto.response.ScheduleItem;
 import com.ssafy.tastesync.model.dto.response.ValidationIssue;
 import com.ssafy.tastesync.model.dto.response.ValidationResult;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
 
 class DayResponseAssemblerTest {
 
@@ -27,7 +30,7 @@ class DayResponseAssemblerTest {
     private final DayResponseAssembler assembler = new DayResponseAssembler(items -> {
         validated.addAll(items);
         return validationResult;
-    });
+    }, new TravelTimes((a, b, c, d) -> 1500, new ValidationProperties(30, 12)));
     private final TripDay day = TripDay.of(10L, 1, LocalDate.of(2026, 12, 24));
 
     @Test
@@ -70,6 +73,26 @@ class DayResponseAssemblerTest {
 
         assertThat(validated).isEmpty();
         assertThat(response.validation().status()).isEqualTo(ValidationStatus.PASS);
+    }
+
+    @Test
+    void assemble_travelMinutesFromPrevious_firstAndNoCoordinatesNull() {
+        TripItem first = located(1L);
+        TripItem second = located(2L);
+        TripItem noCoordinates = item(3L, 0);
+        TripItem fourth = located(4L);
+
+        DayResponse response = assembler.assemble(day, List.of(first, second, noCoordinates, fourth));
+
+        // 자동차 1500초 = 25분. 좌표 없는 항목 앞뒤 구간은 모름(null)
+        assertThat(response.travelMinutes()).containsExactly(null, 25, null, null);
+    }
+
+    private TripItem located(Long itemId) {
+        TripItem item = item(itemId, 0);
+        item.setLatitude(new BigDecimal("33.5"));
+        item.setLongitude(new BigDecimal("126.5").add(BigDecimal.valueOf(itemId)));
+        return item;
     }
 
     private TripItem item(Long itemId, Integer cost) {

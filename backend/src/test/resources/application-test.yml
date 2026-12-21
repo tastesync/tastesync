@@ -9,5 +9,8 @@ jwt:
 ai:
   api-key: ""
 
+route:
+  rest-api-key: ""
+
 tour-api:
   service-key: ""
