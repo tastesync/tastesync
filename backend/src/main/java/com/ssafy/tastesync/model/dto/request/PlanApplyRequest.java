@@ -16,5 +16,7 @@ public record PlanApplyRequest(
         @Schema(description = "대안을 받을 때의 기준 version (AiPlanResponse.baseVersion)", example = "3")
         @NotNull @PositiveOrZero Long expectedVersion,
         @Schema(description = "고른 대안의 항목. 방문 순서대로") @NotNull @Size(min = 4, max = 6)
-        List<@NotNull @Valid PlanApplyItem> items) {
+        List<@NotNull @Valid PlanApplyItem> items,
+        @Schema(description = "출발지. 있으면 그날 첫 항목으로 함께 저장한다. 대안에 출발지를 쓰지 않았으면 비운다")
+        @Valid AiPlanStart start) {
 }

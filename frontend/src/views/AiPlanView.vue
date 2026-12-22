@@ -117,7 +117,8 @@ async function applyPlan() {
   applying.value = true
   banner.value = ''
   try {
-    await aiPlanApi.apply(tripId, dayId, plan.items, baseVersion.value)
+    // 서버가 출발지를 쓰지 않고 고른 대안이면 출발지를 일정에 넣지 않는다
+    await aiPlanApi.apply(tripId, dayId, plan.items, baseVersion.value, startApplied.value ? start : null)
     router.push(workspacePath)
   } catch (failure) {
     if (failure.resCode === 'I004') {

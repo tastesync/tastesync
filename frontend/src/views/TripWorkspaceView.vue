@@ -25,6 +25,7 @@ import {
   formatPeriodShort,
   formatTravel,
   formatWon,
+  isDeparture,
   objectParticle,
   sumTravel,
 } from '@/utils/format'
@@ -378,6 +379,8 @@ onMounted(async () => {
 })
 
 // ---------- 표시 도우미 ----------
+/** 장소 수. 출발지는 세지 않는다. */
+const dayPlaceCount = computed(() => (selectedDay.value?.items ?? []).filter((item) => !isDeparture(item)).length)
 const dayStayMinutes = computed(() =>
   (selectedDay.value?.items ?? []).reduce((sum, item) => sum + (item.stayMinutes ?? 0), 0),
 )
@@ -508,7 +511,7 @@ const issuesByOrder = computed(() => {
 
         <template v-if="selectedDay">
           <div class="day-summary">
-            <span>{{ formatMonthDay(selectedDay.date) }} · 장소 {{ selectedDay.items.length }}곳</span>
+            <span>{{ formatMonthDay(selectedDay.date) }} · 장소 {{ dayPlaceCount }}곳</span>
             <span class="summary-right">
               <ValidationBadge :validation="selectedDay.validation" compact />
               <span v-if="dayStayMinutes">하루 {{ formatDuration(dayStayMinutes) }}</span>

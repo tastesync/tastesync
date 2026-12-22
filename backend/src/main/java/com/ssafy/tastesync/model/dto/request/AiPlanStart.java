@@ -10,7 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * AI 대안의 출발지 (숙소 등). 저장하지 않는다. 값이 빠지거나 범위를 벗어나면 C001.
+ * AI 대안의 출발지 (숙소 등). 대안을 받을 때는 저장하지 않고, 확정할 때 보내면 그날 첫 항목으로 저장한다. 값이 빠지거나 범위를 벗어나면 C001.
  *
  * @param name      화면에 고른 장소 이름. AI 에는 추천 이유 문장용으로만 보낸다
  * @param latitude  위도
