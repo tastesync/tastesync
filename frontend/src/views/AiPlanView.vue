@@ -9,11 +9,14 @@ import PlanCompareCard from '@/components/aiplan/PlanCompareCard.vue'
 import ConflictNotice from '@/components/common/ConflictNotice.vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import ValidationIssueList from '@/components/validation/ValidationIssueList.vue'
+import { fromStartQuery } from '@/utils/aiPlanStart'
 import { formatMonthDay } from '@/utils/format'
 
 /**
  * S05 AI 대안 · 방장 확정 (F08, F11). 경로 /trips/:tripId/days/:dayId/ai-plans, 방장만 들어온다.
  * 들어오면 여행 상세로 제목·일차·날짜를 읽고 바로 대안 2개를 요청한다.
+ * 주소 쿼리에 출발지(start, lat, lng)가 있으면 함께 보낸다. 새로고침·다시 만들기도 같은 출발지로 요청한다.
+ * 출발지 근처에 장소가 모자라 서버가 출발지 없이 골랐으면(startApplied=false) 안내 문장을 보인다.
  *
  * 화면 상태 (화면명세서 v3 S05)
  * - a 비교: 대안 2개를 나란히 놓고 하나를 골라 "A안으로 N일차 확정". "↻ 다시 만들기"는 대안을 다시 요청한다(하루 한도 1회).
@@ -29,6 +32,7 @@ const router = useRouter()
 const tripId = route.params.tripId
 const dayId = Number(route.params.dayId)
 const workspacePath = `/trips/${tripId}`
+const start = fromStartQuery(route.query)
 
 const COMMON_ERROR = '문제가 생겼어요. 잠시 후 다시 시도해주세요'
 const FAIL_CARDS = {
@@ -46,6 +50,8 @@ const tagLabels = ref({})
 const phase = ref('loading')
 const plans = ref([])
 const baseVersion = ref(null)
+/** 마지막 응답에서 출발지를 썼는지 */
+const startApplied = ref(false)
 const selectedIndex = ref(0)
 const failCard = ref(null)
 const banner = ref('')
@@ -85,9 +91,10 @@ async function requestPlans() {
   failCard.value = null
   banner.value = ''
   try {
-    const response = await aiPlanApi.create(tripId, dayId)
+    const response = await aiPlanApi.create(tripId, dayId, start)
     plans.value = response.plans
     baseVersion.value = response.baseVersion
+    startApplied.value = response.startApplied
     selectedIndex.value = 0
     phase.value = 'ready'
   } catch (failure) {
@@ -161,6 +168,7 @@ onMounted(async () => {
         <RouterLink :to="workspacePath" class="back" aria-label="여행 작업으로">‹</RouterLink>
         <h1 v-if="trip">{{ trip.title }}</h1>
         <span v-if="day" class="day-pill">{{ day.dayNo }}일차 · {{ formatMonthDay(day.date) }}</span>
+        <span v-if="start" class="start-pill">출발 · {{ start.name }}</span>
       </div>
       <button v-if="phase !== 'loading'" type="button" class="btn btn-secondary remake" :disabled="busy" @click="requestPlans">
         ↻ 다시 만들기
@@ -199,6 +207,9 @@ onMounted(async () => {
         <div class="intro">
           <h2>{{ day.dayNo }}일차 일정을 두 가지로 준비했어요</h2>
           <p>방장이 하나를 고르면 여행 작업 화면에 반영돼요</p>
+          <p v-if="start && !startApplied" class="start-note">
+            {{ start.name }} 근처에 추천할 장소가 적어 출발지와 상관없이 골랐어요
+          </p>
         </div>
         <div class="grid" role="radiogroup" aria-label="AI 대안">
           <PlanCompareCard
@@ -208,6 +219,7 @@ onMounted(async () => {
             :label="PLAN_LABELS[index] ?? `${index + 1}안`"
             :selected="index === selectedIndex"
             :tag-labels="tagLabels"
+            :start-name="startApplied ? start?.name : ''"
             @select="selectedIndex = index"
           />
         </div>
@@ -274,6 +286,24 @@ onMounted(async () => {
   color: #fff;
   font-size: 13px;
   font-weight: 700;
+}
+.start-pill {
+  flex: none;
+  max-width: 220px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft-2);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.intro .start-note {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
 }
 .remake {
   height: 40px;

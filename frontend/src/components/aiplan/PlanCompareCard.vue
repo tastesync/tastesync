@@ -10,7 +10,8 @@ import { formatDuration, formatTravel, formatWon, sumTravel } from '@/utils/form
  * - 배지: 검진 결과 "통과"/"문제 N건" (ValidationBadge, 6일차 안건 P6). 문제가 있으면 카드 아래에 목록을 붙인다 (PDF F09)
  * - 하루 시간: 체류 시간 합. A 의 S03 일차 머리와 같은 계산·표기 (6일차 안건 P8)
  * - 항목 옆 관심 분야: 응답의 itemTags(관광지 번호 → 태그)를 표시 이름으로 바꾼다 (6일차 안건 P7)
- * - 이동 시간: 응답의 travelMinutes(items 와 같은 순서, 앞 장소에서 오는 자동차 시간)를 항목 위에, 합계를 칩으로 보인다
+ * - 이동 시간: 응답의 travelMinutes(items 와 같은 순서, 앞 장소에서 오는 자동차 시간)를 항목 위에, 합계를 칩으로 보인다.
+ *   출발지를 썼으면 첫 항목 위에 출발지에서 오는 시간을 보인다
  * ERROR 가 있는 대안도 고를 수 있다. 확정하면 서버가 다시 검진해 거절한다(S05-d).
  */
 const props = defineProps({
@@ -21,6 +22,8 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
   /** 태그 코드 → 표시 이름 ('SEA' → '바다') */
   tagLabels: { type: Object, default: () => ({}) },
+  /** 출발지 이름. 있으면 첫 항목 위 이동 시간(travelMinutes[0])을 '애월 숙소에서 차로 N분'으로 보인다 */
+  startName: { type: String, default: '' },
 })
 const emit = defineEmits(['select'])
 
@@ -28,6 +31,13 @@ const stayMinutes = computed(() => props.plan.items.reduce((sum, item) => sum + 
 const travelTotal = computed(() => sumTravel(props.plan.travelMinutes))
 const unknownCostCount = computed(() => props.plan.items.filter((item) => item.cost == null).length)
 const issues = computed(() => props.plan.validation?.issues ?? [])
+
+/** 항목 위 이동 시간. 첫 항목은 출발지에서 오는 시간이다. */
+function travelLabel(index) {
+  const minutes = props.plan.travelMinutes?.[index]
+  if (index > 0 || minutes == null || !props.startName) return formatTravel(minutes)
+  return minutes === 0 ? `↓ ${props.startName} 바로 옆` : `↓ ${props.startName}에서 차로 ${formatDuration(minutes)}`
+}
 
 function itemMeta(item) {
   const tags = (props.plan.itemTags?.[item.attractionNo] ?? []).map((tag) => props.tagLabels[tag] ?? tag)
@@ -68,9 +78,7 @@ function itemMeta(item) {
       <li v-for="(item, index) in plan.items" :key="item.sortOrder" class="item">
         <span class="order">{{ item.sortOrder }}</span>
         <div class="text">
-          <p v-if="formatTravel(plan.travelMinutes?.[index])" class="travel">
-            {{ formatTravel(plan.travelMinutes[index]) }}
-          </p>
+          <p v-if="travelLabel(index)" class="travel">{{ travelLabel(index) }}</p>
           <p class="name">{{ item.placeName }}</p>
           <p class="meta">{{ itemMeta(item) }}</p>
         </div>

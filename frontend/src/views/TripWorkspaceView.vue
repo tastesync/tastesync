@@ -7,12 +7,14 @@ import * as scheduleApi from '@/api/schedule'
 import * as tripApi from '@/api/trip'
 import AppLogo from '@/components/common/AppLogo.vue'
 import ConflictNotice from '@/components/common/ConflictNotice.vue'
+import StartPointDialog from '@/components/aiplan/StartPointDialog.vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import AttractionSearchPanel from '@/components/trip/AttractionSearchPanel.vue'
 import ItemFormDialog from '@/components/trip/ItemFormDialog.vue'
 import TripMap from '@/components/trip/TripMap.vue'
 import ValidationBadge from '@/components/validation/ValidationBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { loadLastStart, saveLastStart, toStartQuery } from '@/utils/aiPlanStart'
 import { dayColor, hasCoords } from '@/utils/dayColors'
 import { takeDraft } from '@/utils/draft'
 import {
@@ -39,7 +41,8 @@ import {
  *
  * B 담당과 맞물린 곳 (연동 후 채운다)
  * - 관광지 검색의 관심 분야 칩: 검색 API 에 관심 분야 조건이 생기면 유형 선택 대신 넣는다.
- * - "이 날 AI 대안 받기"(방장만): B 의 S05 화면 /trips/:tripId/days/:dayId/ai-plans 로 간다. (6일차 B 가 연결)
+ * - "이 날 AI 대안 받기"(방장만): 출발지 창(StartPointDialog)에서 출발지를 고르거나 건너뛴 뒤
+ *   B 의 S05 화면 /trips/:tripId/days/:dayId/ai-plans 로 간다. 출발지는 주소 쿼리(start, lat, lng)로 넘긴다.
  *
  * 관심 분야 (F07, B 의 GET /preferences)
  * - 내 관심 분야가 비어 있으면 상단에 안내 배너를 띄워 S04-d 로 보낸다. 동행자는 이 화면으로 먼저 들어오므로 꼭 보여야 한다.
@@ -245,6 +248,24 @@ async function onDragEnd() {
   } finally {
     dragItems.value = null
   }
+}
+
+// ---------- AI 대안 출발지 (방장만) ----------
+const startDialog = reactive({ open: false, initial: null })
+
+function openStartDialog() {
+  startDialog.initial = loadLastStart(trip.value.tripId)
+  startDialog.open = true
+}
+
+/** 출발지(없으면 null)를 받아 S05 로 간다. 고른 출발지는 다음 일차를 위해 기억한다. */
+function submitStart(start) {
+  startDialog.open = false
+  if (start) saveLastStart(trip.value.tripId, start)
+  router.push({
+    path: `/trips/${trip.value.tripId}/days/${selectedDay.value.dayId}/ai-plans`,
+    query: toStartQuery(start),
+  })
 }
 
 // ---------- 여행 정보 수정·삭제 (방장만) ----------
@@ -553,7 +574,7 @@ const issuesByOrder = computed(() => {
                 v-if="isOwner"
                 type="button"
                 class="btn btn-primary ai"
-                @click="router.push(`/trips/${trip.tripId}/days/${selectedDay.dayId}/ai-plans`)"
+                @click="openStartDialog"
               >
                 이 날 AI 대안 받기
               </button>
@@ -632,6 +653,14 @@ const issuesByOrder = computed(() => {
       @submit="submitItem"
       @delete="deleteItem"
       @close="closeItemDialog"
+    />
+
+    <StartPointDialog
+      v-if="startDialog.open"
+      :day-label="`${selectedDay.dayNo}일차`"
+      :initial="startDialog.initial"
+      @submit="submitStart"
+      @close="startDialog.open = false"
     />
 
     <!-- S03-g 여행 정보 수정 -->

@@ -5,15 +5,23 @@ import http from '@/api/http'
  * 함수 이름은 백엔드 AiPlanController 메서드와 같다. 둘 다 방장만 부를 수 있다(아니면 403 A004).
  */
 
+/** AI 대안 대기 시간. 서버는 AI 를 최대 30초 기다리고 형식 오류면 한 번 더 부르므로 최대 약 60초 걸린다. */
+const AI_PLAN_TIMEOUT_MS = 70_000
+
 /**
- * 그 일차의 하루 일정 대안 2개. 저장하지 않는다. AI 응답을 기다리므로 최대 30초 걸린다.
- * 성공하면 { baseVersion, plans: [{ title, reason, items, totalCost, hasUnknownCost, validation, itemTags }] }
+ * 그 일차의 하루 일정 대안 2개. 저장하지 않는다. AI 응답을 기다리므로 최대 약 60초 걸린다.
+ * start({ name, latitude, longitude })를 주면 그 근처에서 고르고, 첫 장소까지 이동 시간을 travelMinutes[0] 에 넣는다.
+ * 성공하면 { baseVersion, startApplied, plans: [{ title, reason, items, totalCost, hasUnknownCost, validation,
+ *   itemTags, travelMinutes }] }
+ * - startApplied: 출발지 근처에서 골랐으면 true. 근처에 장소가 모자라 출발지 없이 골랐거나 start 가 없으면 false
  * - items: [{ sortOrder, attractionNo, placeName, address, latitude, longitude, visitTime('HH:mm'), stayMinutes, cost }]
  * - itemTags: { 관광지 번호: ['SEA', ...] }
- * 실패: 504 I003(시간 초과), 429 I005(하루 한도), 422 I006(후보 부족), 502 I001·I002(AI 오류)
+ * 실패: 400 C001(출발지 값 오류), 504 I003(시간 초과), 429 I005(하루 한도), 422 I006(후보 부족), 502 I001·I002(AI 오류)
  */
-export function create(tripId, dayId) {
-  return http.post(`/trips/${tripId}/days/${dayId}/ai-plans`)
+export function create(tripId, dayId, start = null) {
+  return http.post(`/trips/${tripId}/days/${dayId}/ai-plans`, start ? { start } : undefined, {
+    timeout: AI_PLAN_TIMEOUT_MS,
+  })
 }
 
 /**

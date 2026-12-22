@@ -63,3 +63,42 @@ export async function searchAddress(query) {
     })
   })
 }
+
+/** 제주 본섬 영역 (서쪽 경도, 남쪽 위도, 동쪽 경도, 북쪽 위도). 출발지 검색을 이 안으로 줄인다. */
+const JEJU_RECT = '126.1,33.1,127.0,33.6'
+
+/**
+ * 장소 이름(숙소, 동네 이름)으로 제주 안의 장소를 찾는다. AI 대안의 출발지 고르기에 쓴다.
+ * 결과는 [{ name, address, latitude, longitude }] (최대 10개, 없으면 빈 배열). 주소가 '제주'로 시작하는 곳만 남긴다.
+ */
+export async function searchPlaces(query) {
+  const kakao = await loadKakaoMaps()
+  const places = new kakao.maps.services.Places()
+  return new Promise((resolve, reject) => {
+    places.keywordSearch(
+      query,
+      (results, status) => {
+        if (status === kakao.maps.services.Status.ZERO_RESULT) {
+          resolve([])
+          return
+        }
+        if (status !== kakao.maps.services.Status.OK) {
+          reject(new Error('장소를 찾지 못했습니다.'))
+          return
+        }
+        resolve(
+          results
+            .map((result) => ({
+              name: result.place_name,
+              address: result.road_address_name || result.address_name,
+              latitude: Number(result.y),
+              longitude: Number(result.x),
+            }))
+            .filter((place) => place.address?.startsWith('제주'))
+            .slice(0, 10),
+        )
+      },
+      { rect: JEJU_RECT },
+    )
+  })
+}
