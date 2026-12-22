@@ -3,20 +3,23 @@ package com.ssafy.tastesync.model.service.route;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.ExpectedCount.once;
-import static org.springframework.test.web.client.ExpectedCount.twice;
+import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 import com.ssafy.tastesync.config.RouteProperties;
@@ -39,7 +42,8 @@ class KakaoRouteGatewayTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        gateway = new KakaoRouteGateway(new RouteProperties(BASE, KEY, 3, 100), JsonMapper.builder().build(), builder);
+        gateway = new KakaoRouteGateway(new RouteProperties(BASE, KEY, 3, 100), JsonMapper.builder().build(), builder,
+                Duration.ofMillis(1));
     }
 
     @Test
@@ -76,12 +80,37 @@ class KakaoRouteGatewayTest {
     }
 
     @Test
-    void driveSeconds_serverError_nullAndNotCached() {
-        server.expect(twice(), requestTo(containsString("/v1/directions"))).andRespond(withServerError());
+    void driveSeconds_serverError_nullAndNotAskedAgain() {
+        // 대안을 만들 때와 확정할 때 같은 방법(직선거리 추정)으로 계산되도록, 실패한 구간은 바로 다시 묻지 않는다
+        server.expect(once(), requestTo(containsString("/v1/directions"))).andRespond(withServerError());
 
         assertThat(gateway.driveSeconds(LAT1, LNG1, LAT2, LNG2)).isNull();
         assertThat(gateway.driveSeconds(LAT1, LNG1, LAT2, LNG2)).isNull();
         server.verify();
+    }
+
+    @Test
+    void driveSeconds_limitExceeded_retriesAndSucceeds() {
+        server.expect(once(), requestTo(containsString("/v1/directions"))).andRespond(limitExceeded());
+        server.expect(once(), requestTo(containsString("/v1/directions")))
+                .andRespond(withSuccess(route(0, 522), MediaType.APPLICATION_JSON));
+
+        assertThat(gateway.driveSeconds(LAT1, LNG1, LAT2, LNG2)).isEqualTo(522);
+        server.verify();
+    }
+
+    @Test
+    void driveSeconds_limitExceededEveryTime_nullAfterTwoRetries() {
+        server.expect(times(3), requestTo(containsString("/v1/directions"))).andRespond(limitExceeded());
+
+        assertThat(gateway.driveSeconds(LAT1, LNG1, LAT2, LNG2)).isNull();
+        assertThat(gateway.driveSeconds(LAT1, LNG1, LAT2, LNG2)).isNull();
+        server.verify();
+    }
+
+    private static ResponseCreator limitExceeded() {
+        return withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                .body("{\"code\":-10,\"msg\":\"API limit has been exceeded.\"}");
     }
 
     private static String route(int resultCode, int durationSeconds) {

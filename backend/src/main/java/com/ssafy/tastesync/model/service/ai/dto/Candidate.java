@@ -11,7 +11,7 @@ import com.ssafy.tastesync.model.dto.enums.InterestTag;
  *
  * @param stayMinutes 관광지 기본 체류 시간(분)
  * @param cost        1인 추정 비용(원). 일정 항목·관광지와 같은 Integer (3일차 결정 K)
- * @param region      좌표로 묶은 권역 이름 (R1~R4, 서→동). AI 가 가까운 장소끼리 고르게 쓴다. 정하기 전이면 null
+ * @param region      CandidateSelector 가 정한 지역 이름 (A 또는 B). 지역을 나누지 않았으면 null
  */
 public record Candidate(
         Long attractionNo,
@@ -23,7 +23,7 @@ public record Candidate(
         BigDecimal longitude,
         String region) {
 
-    /** 권역을 정하기 전 후보. */
+    /** 지역이 없는 후보. */
     public Candidate(Long attractionNo, String title, List<InterestTag> interestTags, Integer stayMinutes,
                      Integer cost, BigDecimal latitude, BigDecimal longitude) {
         this(attractionNo, title, interestTags, stayMinutes, cost, latitude, longitude, null);

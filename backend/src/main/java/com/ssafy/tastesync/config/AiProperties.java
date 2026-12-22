@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param baseUrl        GMS 주소. .env 의 AI_BASE_URL
  * @param apiKey         GMS 키. .env 의 AI_API_KEY
  * @param model          모델 이름. .env 의 AI_MODEL
+ * @param areaRadiusKm    후보 지역 반경(km). 기본 7. 0 이하이면 지역을 나누지 않는다 (CandidateSelector)
+ * @param areaMaxRadiusKm 지역을 못 만들 때 넓히는 최대 반경(km). 기본 10
  */
 @ConfigurationProperties(prefix = "ai")
 public record AiProperties(
@@ -23,7 +25,9 @@ public record AiProperties(
         int minCandidates,
         String baseUrl,
         String apiKey,
-        String model) {
+        String model,
+        double areaRadiusKm,
+        double areaMaxRadiusKm) {
 
     public boolean hasApiKey() {
         return apiKey != null && !apiKey.isBlank();

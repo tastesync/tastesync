@@ -86,8 +86,17 @@ export function sumTravel(travelMinutes) {
   return (travelMinutes ?? []).reduce((sum, minutes) => sum + (minutes ?? 0), 0)
 }
 
+/**
+ * 그날 출발지(숙소, 공항)인지. AI 대안을 확정할 때 서버가 첫 항목으로 넣는다: 관광지가 아니고 시각만 있는 첫 항목.
+ * 서버 검진(TimeMissingRule)과 같은 기준이다.
+ */
+export function isDeparture(item) {
+  return item.sortOrder === 1 && item.attractionNo == null && !!item.visitTime && item.stayMinutes == null
+}
+
 /** 일정 항목 한 줄 요약. '09:30 · 1시간 30분 · 무료', 비용이 없으면 '비용 미입력' */
 export function formatItemMeta(item) {
+  if (isDeparture(item)) return `${item.visitTime} 출발`
   const cost = item.cost == null ? '비용 미입력' : item.cost === 0 ? '무료' : `${formatWon(item.cost)}원`
   return [item.visitTime ?? '시각 미정', item.stayMinutes != null ? formatDuration(item.stayMinutes) : null, cost]
     .filter(Boolean)

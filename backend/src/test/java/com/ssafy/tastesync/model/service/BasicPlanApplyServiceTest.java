@@ -28,9 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
+import com.ssafy.tastesync.config.ValidationProperties;
 import com.ssafy.tastesync.model.dto.enums.RuleCode;
 import com.ssafy.tastesync.model.dto.enums.Severity;
 import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
+import com.ssafy.tastesync.model.dto.request.AiPlanStart;
 import com.ssafy.tastesync.model.dto.request.PlanApplyItem;
 import com.ssafy.tastesync.model.dto.request.PlanApplyRequest;
 import com.ssafy.tastesync.model.dto.response.AttractionReference;
@@ -39,6 +41,8 @@ import com.ssafy.tastesync.model.dto.response.ScheduleChangeResponse;
 import com.ssafy.tastesync.model.dto.response.ScheduleItem;
 import com.ssafy.tastesync.model.dto.response.ValidationIssue;
 import com.ssafy.tastesync.model.dto.response.ValidationResult;
+import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
+import com.ssafy.tastesync.model.service.route.TravelTimes;
 import com.ssafy.tastesync.model.service.validation.ValidationService;
 
 /**
@@ -57,7 +61,8 @@ class BasicPlanApplyServiceTest {
     private final TripVersionService tripVersionService = mock(TripVersionService.class);
     private final ScheduleService scheduleService = mock(ScheduleService.class);
     private final BasicPlanApplyService service = new BasicPlanApplyService(tripAccessService, attractionService,
-            validationService, tripVersionService, scheduleService);
+            validationService, tripVersionService, scheduleService,
+            new TravelTimes(new FakeRouteGateway(), new ValidationProperties(30, 12)));
 
     private final DayResponse replaced = new DayResponse(DAY_ID, 2, LocalDate.of(2026, 12, 25), List.of(), 0, false, PASS, List.of());
 
@@ -91,6 +96,23 @@ class BasicPlanApplyServiceTest {
         assertThat(first.visitTime()).isEqualTo(LocalTime.of(9, 0));
         assertThat(first.stayMinutes()).isEqualTo(60);
         assertThat(items.getLast().cost()).isNull();
+    }
+
+    @Test
+    void apply_withStart_savedAsFirstItemWithDepartureTime() {
+        // 출발지는 첫 장소(33.4) 북쪽 0.05도. 직선거리 30km/h 로 12분 → 09:00 도착이면 08:48, 5분 단위로 내려 08:45 출발
+        AiPlanStart start = new AiPlanStart("애월 숙소", new BigDecimal("33.45"), new BigDecimal("126.5"));
+
+        service.apply(MNO, TRIP_ID, DAY_ID, new PlanApplyRequest(3L, request(201, 202, 203, 204).items(), start));
+
+        List<ScheduleItem> items = replacedItems();
+        assertThat(items).extracting(ScheduleItem::attractionNo).containsExactly(null, 201L, 202L, 203L, 204L);
+        ScheduleItem first = items.getFirst();
+        assertThat(first.placeName()).isEqualTo("애월 숙소");
+        assertThat(first.latitude()).isEqualByComparingTo("33.45");
+        assertThat(first.visitTime()).isEqualTo(LocalTime.of(8, 45));
+        assertThat(first.stayMinutes()).isNull();
+        assertThat(first.cost()).isZero();
     }
 
     @Test
@@ -194,6 +216,6 @@ class BasicPlanApplyServiceTest {
         for (int i = 0; i < nos.length; i++) {
             items.add(new PlanApplyItem(nos[i], LocalTime.of(9 + i * 2, 0), 60));
         }
-        return new PlanApplyRequest(3L, items);
+        return new PlanApplyRequest(3L, items, null);
     }
 }

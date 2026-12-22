@@ -43,16 +43,16 @@ class PlanApplyRequestValidationTest {
     void missingValues_invalid() {
         List<PlanApplyItem> items = new ArrayList<>(request(4).items());
         items.set(0, new PlanApplyItem(null, null, null));
-        assertThat(paths(new PlanApplyRequest(null, items)))
+        assertThat(paths(new PlanApplyRequest(null, items, null)))
                 .contains("expectedVersion", "items[0].attractionNo", "items[0].visitTime", "items[0].stayMinutes");
-        assertThat(paths(new PlanApplyRequest(3L, null))).contains("items");
+        assertThat(paths(new PlanApplyRequest(3L, null, null))).contains("items");
     }
 
     @Test
     void zeroStayOrNegativeVersion_invalid() {
         List<PlanApplyItem> items = new ArrayList<>(request(4).items());
         items.set(1, new PlanApplyItem(202L, LocalTime.of(10, 0), 0));
-        assertThat(paths(new PlanApplyRequest(-1L, items))).contains("expectedVersion", "items[1].stayMinutes");
+        assertThat(paths(new PlanApplyRequest(-1L, items, null))).contains("expectedVersion", "items[1].stayMinutes");
     }
 
     private Set<String> paths(PlanApplyRequest request) {
@@ -66,6 +66,6 @@ class PlanApplyRequestValidationTest {
         for (int i = 0; i < count; i++) {
             items.add(new PlanApplyItem(201L + i, LocalTime.of(9 + i, 0), 60));
         }
-        return new PlanApplyRequest(3L, items);
+        return new PlanApplyRequest(3L, items, null);
     }
 }

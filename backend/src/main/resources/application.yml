@@ -50,6 +50,9 @@ ai:
   retry-limit: 1
   candidate-limit: 30
   min-candidates: 5
+  # 후보 지역 반경(km). 대안마다 이 반경 안에서만 후보를 고르고, 모자라면 area-max-radius-km 까지 넓힌다
+  area-radius-km: 7
+  area-max-radius-km: 10
   base-url: ${AI_BASE_URL:}
   api-key: ${AI_API_KEY:}
   model: ${AI_MODEL:}

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
@@ -29,6 +32,7 @@ import com.ssafy.tastesync.model.dao.TripDao;
 import com.ssafy.tastesync.model.dto.Trip;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.dto.enums.ValidationStatus;
+import com.ssafy.tastesync.model.dto.request.AiPlanStart;
 import com.ssafy.tastesync.model.dto.response.AiPlanResponse;
 import com.ssafy.tastesync.model.dto.response.AttractionReference;
 import com.ssafy.tastesync.model.dto.response.PlanOption;
@@ -43,6 +47,8 @@ import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
+import com.ssafy.tastesync.model.service.ai.dto.Region;
+import com.ssafy.tastesync.model.service.ai.dto.StartPoint;
 import com.ssafy.tastesync.model.service.route.FakeRouteGateway;
 import com.ssafy.tastesync.model.service.route.RoutePlanner;
 import com.ssafy.tastesync.model.service.route.TravelTimes;
@@ -70,7 +76,7 @@ class BasicAiPlanServiceTest {
     private final AttractionService attractionService = mock(AttractionService.class);
     private final BasicAiPlanService service = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
             candidateSelector, aiGateway, validationService, attractionService,
-            new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
+            new AiProperties(20, 30, 1, 30, 5, null, null, null, 0, 0), new RoutePlanner(TRAVEL_TIMES));
 
     private final List<Candidate> candidates = new ArrayList<>();
 
@@ -85,7 +91,7 @@ class BasicAiPlanServiceTest {
             candidates.add(new Candidate(no, "장소" + no, List.of(InterestTag.SEA), 60, no == 110 ? null : 5000,
                     new BigDecimal("33.4"), new BigDecimal("126.5")));
         }
-        given(candidateSelector.select(trip)).willReturn(new CandidateSet(candidates,
+        given(candidateSelector.select(eq(trip), eq(DAY_ID), any())).willReturn(new CandidateSet(candidates,
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
         given(attractionService.getReference(anyLong())).willAnswer(call -> {
             Long no = call.getArgument(0);
@@ -109,7 +115,7 @@ class BasicAiPlanServiceTest {
         assertThat(item.placeName()).isEqualTo("장소101");
         assertThat(item.address()).isEqualTo("제주 주소 101");
         assertThat(item.latitude()).isEqualByComparingTo("33.4");
-        assertThat(item.visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(item.visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(item.stayMinutes()).isEqualTo(60);
         assertThat(first.totalCost()).isEqualTo(20000);
         assertThat(first.hasUnknownCost()).isFalse();
@@ -153,7 +159,7 @@ class BasicAiPlanServiceTest {
 
     @Test
     void create_tooFewCandidates_I006_noAi() {
-        given(candidateSelector.select(any())).willThrow(new BusinessException(ResCode.I006));
+        given(candidateSelector.select(any(), any(), any())).willThrow(new BusinessException(ResCode.I006));
 
         assertResCode(ResCode.I006);
         verifyNoInteractions(aiGateway);
@@ -195,7 +201,7 @@ class BasicAiPlanServiceTest {
     }
 
     @Test
-    void create_aiVisitTimeIgnored_dayStartsAtNine() {
+    void create_aiVisitTimeIgnored_dayStartsAtTenThirty() {
         // 방문 시각은 서버가 정하므로 AI 가 시각을 안 주거나 엉뚱하게 줘도 형식 오류가 아니다
         given(aiGateway.generate(any())).willReturn(result(
                 new AiOption("t", "r", List.of(item(101, null, 60), item(102, "9:7", 60),
@@ -204,7 +210,7 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(items).extracting(ScheduleItem::attractionNo).containsExactlyInAnyOrder(101L, 102L, 103L, 104L);
     }
 
@@ -215,7 +221,7 @@ class BasicAiPlanServiceTest {
             given(failing.generate(any())).willThrow(new BusinessException(code));
             BasicAiPlanService failingService = new BasicAiPlanService(tripDao, tripAccessService, aiCallLimiter,
                     candidateSelector, failing, validationService, attractionService,
-                    new AiProperties(20, 30, 1, 30, 5, null, null, null), new RoutePlanner(TRAVEL_TIMES));
+                    new AiProperties(20, 30, 1, 30, 5, null, null, null, 0, 0), new RoutePlanner(TRAVEL_TIMES));
 
             assertThatThrownBy(() -> failingService.create(MNO, TRIP_ID, DAY_ID))
                     .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getResCode()).isEqualTo(code));
@@ -237,8 +243,8 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        // 순서와 시각은 서버가 정한다. 하루는 09:00 에 시작한다
-        assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(9, 0));
+        // 순서와 시각은 서버가 정한다. 하루는 10:30 에 시작한다
+        assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(items).allSatisfy(item -> assertThat(item.visitTime().getMinute() % 5).isZero());
         // 검진과 같은 계산이므로 이동 시간 오류가 남지 않는다
         assertThat(new TravelTimeRule(TRAVEL_TIMES).check(items)).isEmpty();
@@ -277,7 +283,108 @@ class BasicAiPlanServiceTest {
         // 좌표가 없으면 이동 시간 0 으로 보고, 앞 장소가 끝나는 시각에 이어 붙인다 (순서는 그대로)
         assertThat(items).extracting(ScheduleItem::attractionNo).containsExactly(201L, 202L, 203L, 204L);
         assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
-                LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 30));
+                LocalTime.of(10, 30), LocalTime.of(12, 0), LocalTime.of(13, 0), LocalTime.of(14, 0));
+    }
+
+    @Test
+    void create_regions_eachOptionFromOneRegion_ok() {
+        givenRegionalCandidates();
+        // 대안 순서가 B, A 로 와도 받는다
+        given(aiGateway.generate(any())).willReturn(result(option(105, 106, 107, 108), option(101, 102, 103, 104)));
+
+        AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID);
+
+        assertThat(response.plans()).hasSize(2);
+        verify(aiGateway, times(1)).generate(any());
+    }
+
+    @Test
+    void create_regions_optionMixesRegions_retriesThenI002() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 105), option(106, 107, 108, 104)));
+
+        assertResCode(ResCode.I002);
+        verify(aiGateway, times(2)).generate(any());
+    }
+
+    @Test
+    void create_regions_bothOptionsSameRegion_I002() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(104, 103, 102, 101)));
+
+        assertResCode(ResCode.I002);
+    }
+
+    @Test
+    void create_regions_passedToAi() {
+        givenRegionalCandidates();
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(105, 106, 107, 108)));
+
+        service.create(MNO, TRIP_ID, DAY_ID);
+
+        verify(aiGateway).generate(argThat(input -> input.regions().equals(
+                List.of(new Region("A", 4), new Region("B", 4)))
+                && input.candidates().stream().allMatch(c -> c.region() != null)));
+    }
+
+    /** 101~104 는 지역 A, 105~108 은 지역 B. */
+    private void givenRegionalCandidates() {
+        List<Candidate> regional = new ArrayList<>();
+        for (long no = 101; no <= 108; no++) {
+            regional.add(candidate(no, "33.4", "126.5").withRegion(no <= 104 ? "A" : "B"));
+        }
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(regional,
+                List.of(new AnonymousPreference(List.of(InterestTag.SEA))),
+                List.of(new Region("A", 4), new Region("B", 4))));
+    }
+
+    // 후보는 모두 (33.4, 126.5). 출발지는 위도 0.05도 북쪽(약 5.6km, 30km/h 로 12분)
+    private static final AiPlanStart START = new AiPlanStart("애월 숙소", new BigDecimal("33.45"), new BigDecimal("126.5"));
+
+    @Test
+    void create_startApplied_firstPlaceAfterTravelFromStart() {
+        givenStartApplied(true);
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(105, 106, 107, 108)));
+
+        AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID, START);
+
+        assertThat(response.startApplied()).isTrue();
+        PlanOption first = response.plans().getFirst();
+        assertThat(first.travelMinutes().getFirst()).isEqualTo(12);
+        // 10:30 + 12분을 5분 단위로 올린 시각
+        assertThat(first.items().getFirst().visitTime()).isEqualTo(LocalTime.of(10, 45));
+        verify(candidateSelector).select(any(), eq(DAY_ID), eq(new StartPoint("애월 숙소", new BigDecimal("33.45"),
+                new BigDecimal("126.5"))));
+        verify(aiGateway).generate(argThat(input -> "애월 숙소".equals(input.startName())));
+    }
+
+    @Test
+    void create_startNotApplied_ignoresStart() {
+        // 출발지 근처에 장소가 모자라 출발지 없이 고른 경우: 이동 시간·이름 모두 쓰지 않는다
+        givenStartApplied(false);
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(105, 106, 107, 108)));
+
+        AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID, START);
+
+        assertThat(response.startApplied()).isFalse();
+        assertThat(response.plans().getFirst().travelMinutes().getFirst()).isNull();
+        assertThat(response.plans().getFirst().items().getFirst().visitTime()).isEqualTo(LocalTime.of(10, 30));
+        verify(aiGateway).generate(argThat(input -> input.startName() == null));
+    }
+
+    @Test
+    void create_noStart_selectsWithoutStart() {
+        given(aiGateway.generate(any())).willReturn(result(option(101, 102, 103, 104), option(105, 106, 107, 108)));
+
+        AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID);
+
+        assertThat(response.startApplied()).isFalse();
+        verify(candidateSelector).select(any(), eq(DAY_ID), isNull());
+    }
+
+    private void givenStartApplied(boolean applied) {
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(candidates,
+                List.of(new AnonymousPreference(List.of(InterestTag.SEA))), List.of(), applied));
     }
 
     @Test
@@ -293,7 +400,7 @@ class BasicAiPlanServiceTest {
     }
 
     private void givenCandidates(Candidate... list) {
-        given(candidateSelector.select(any())).willReturn(new CandidateSet(List.of(list),
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(List.of(list),
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
     }
 

@@ -11,21 +11,24 @@ import com.ssafy.tastesync.model.dto.response.ScheduleItem;
  * 하루 장소(최대 6곳)의 방문 순서와 시각을 정한다. 순서는 모두(최대 720가지) 따져 보고 아래 기준을 차례로 비교한다.
  * 앞 기준이 같을 때만 다음 기준을 본다.
  * <ol>
- *   <li><b>시간대 배치</b>
- *     <ol>
- *       <li>야경 장소가 끝에 몰려 있지 않은 수 (야경 장소가 도착점이다. 야경 뒤에 다른 장소를 두지 않는다)</li>
- *       <li>식사 시간을 넘긴 분: 첫 맛집은 점심(11:30~13:30), 둘째 맛집은 저녁(17:30~19:30)에 시작해야 한다.
- *           맛집이 없으면 첫 카페가 점심 자리다</li>
- *       <li>기다린 분: 식사 시간이 열릴 때까지 기다린 시간 (야경 18:00 대기는 순서와 무관해 세지 않는다).
- *           하루를 맛집으로 시작해 점심까지 기다리는 순서를 피한다</li>
- *       <li>맛집·카페가 연달아 붙은 횟수</li>
- *     </ol>
+ *   <li>야경 장소가 끝에 몰려 있지 않은 수 (야경 장소가 도착점이다. 야경 뒤에 다른 장소를 두지 않는다)</li>
+ *   <li>식사 시간을 넘긴 분: 첫 맛집은 점심(11:30~13:30), 둘째 맛집은 저녁(17:30~19:30)에 시작해야 한다.
+ *       맛집이 없으면 첫 카페가 점심 자리다</li>
+ *   <li>첫 장소부터 기다리는지: 하루를 맛집으로 시작해 점심까지 기다리는 순서를 피한다</li>
+ *   <li><b>동선 비용</b> = 총 이동 분 × 2 + 기다린 분 + 맛집·카페가 연달아 붙은 횟수 × 120
+ *     <ul>
+ *       <li>기다린 분은 식사 시간이 열릴 때까지 기다린 시간이다 (야경 18:00 대기는 순서와 무관해 세지 않는다)</li>
+ *       <li>대기를 이동보다 먼저 비교하면 대기를 없애려고 멀리 돌아가는 순서가 뽑힌다. 저녁 맛집으로 끝나는 날은
+ *           이동을 줄인 만큼 대기가 늘어 둘의 합이 거의 같으므로, 이동을 더 무겁게 친다</li>
+ *     </ul>
  *   </li>
- *   <li><b>출발점·도착점</b>: 양 끝이 가장 먼 두 장소에서 모자란 정도. 야경이 있으면 출발점이 도착점에서 가장 먼 장소인지,
+ *   <li>출발점·도착점: 양 끝이 가장 먼 두 장소에서 모자란 정도. 야경이 있으면 출발점이 도착점에서 가장 먼 장소인지,
  *       없으면 출발·도착점이 서로 가장 먼 두 장소인지 (왕복 이동 시간 차이, 분)</li>
- *   <li><b>총 이동 시간</b> (분)</li>
  * </ol>
  * 모두 같으면 원래(AI) 순서에 가까운 쪽(사전 순으로 먼저 나오는 순서)을 고른다.
+ * <p>
+ * 출발지가 있으면(fromStart) 첫 장소는 dayStartMinutes + 출발지에서 오는 시간에 도착하고, 그 구간도 총 이동 시간에 든다.
+ * 이때 5번(출발점·도착점) 기준은 쓰지 않는다. 출발지에서 가까운 곳부터 가는 순서가 총 이동 시간으로 고려된다.
  * <p>
  * 시각: 첫 장소는 dayStartMinutes 에 시작한다. 다음 장소는 앞 장소 종료 + 이동 시간을 5분 단위로 올린 시각에 도착하고,
  * 식사·야경 시간이 아직 안 열렸으면 열릴 때까지 기다린다. 자정을 넘기면 23:55 로 둔다.
@@ -37,6 +40,10 @@ final class RouteOptimizer {
     private static final int DINNER_OPEN = 17 * 60 + 30;
     private static final int DINNER_CLOSE = 19 * 60 + 30;
     private static final int NIGHT_OPEN = 18 * 60;
+    /** 이동 1분을 대기 몇 분으로 치는지. */
+    private static final int DRIVE_WEIGHT = 2;
+    /** 맛집·카페가 한 번 붙는 것을 대기 몇 분으로 치는지. */
+    private static final int ADJACENT_FOOD_PENALTY = 120;
     private static final int TIME_STEP_MINUTES = 5;
     private static final int LAST_MINUTE_OF_DAY = 23 * 60 + 55;
 
@@ -52,8 +59,16 @@ final class RouteOptimizer {
      */
     static List<ScheduleItem> optimize(List<ScheduleItem> items, List<List<InterestTag>> tags, int[][] travelMinutes,
                                        int dayStartMinutes) {
+        return optimize(items, tags, travelMinutes, dayStartMinutes, null);
+    }
+
+    /**
+     * @param fromStart 출발지에서 items[i] 로 가는 이동 시간(분, 정수로 올린 값). 출발지가 없으면 null
+     */
+    static List<ScheduleItem> optimize(List<ScheduleItem> items, List<List<InterestTag>> tags, int[][] travelMinutes,
+                                       int dayStartMinutes, int[] fromStart) {
         int n = items.size();
-        Plan context = new Plan(items, tags, travelMinutes, dayStartMinutes);
+        Plan context = new Plan(items, tags, travelMinutes, dayStartMinutes, fromStart);
         int[] order = new int[n];
         for (int i = 0; i < n; i++) {
             order[i] = i;
@@ -115,16 +130,18 @@ final class RouteOptimizer {
         private final List<ScheduleItem> items;
         private final int[][] travel;
         private final int dayStart;
+        private final int[] fromStart;
         private final boolean[] restaurant;
         private final boolean[] cafe;
         private final boolean[] night;
         private final int nightCount;
         private final boolean cafeIsLunch;
 
-        Plan(List<ScheduleItem> items, List<List<InterestTag>> tags, int[][] travel, int dayStart) {
+        Plan(List<ScheduleItem> items, List<List<InterestTag>> tags, int[][] travel, int dayStart, int[] fromStart) {
             this.items = items;
             this.travel = travel;
             this.dayStart = dayStart;
+            this.fromStart = fromStart;
             int n = items.size();
             restaurant = new boolean[n];
             cafe = new boolean[n];
@@ -142,17 +159,22 @@ final class RouteOptimizer {
             cafeIsLunch = !anyRestaurant;
         }
 
-        /** 시작 시각(분) 배열과 시간대 점수 [늦은 분, 연달은 식사, 기다린 분, 총 이동 분]. */
+        /** starts 에 시작 시각(분)을 채우고 [늦은 분, 첫 장소부터 기다리면 1, 동선 비용]을 돌려준다. */
         private long[] schedule(int[] order, int[] starts) {
             long late = 0;
             long adjacentFood = 0;
             long waited = 0;
+            long waitsAtFirst = 0;
             long drive = 0;
             int meals = 0;
             int previousEnd = 0;
             for (int k = 0; k < order.length; k++) {
                 int index = order[k];
                 int arrival = dayStart;
+                if (k == 0 && fromStart != null) {
+                    drive += fromStart[index];
+                    arrival = roundUp(dayStart + fromStart[index]);
+                }
                 if (k > 0) {
                     int previous = order[k - 1];
                     drive += travel[previous][index];
@@ -181,17 +203,20 @@ final class RouteOptimizer {
                 // 세면 이동이 긴 순서일수록 늦게 도착해 덜 기다려 점수가 좋아지는 역전이 생긴다
                 if (!night[index]) {
                     waited += start - arrival;
+                    waitsAtFirst += k == 0 && start > arrival ? 1 : 0;
                 }
                 late += Math.max(0, start - close);
                 starts[k] = start;
                 previousEnd = start + items.get(index).stayMinutes();
             }
-            return new long[] {late, adjacentFood, waited, drive};
+            return new long[] {late, waitsAtFirst,
+                    drive * DRIVE_WEIGHT + waited + adjacentFood * ADJACENT_FOOD_PENALTY};
         }
 
         long[] score(int[] order) {
             long[] timing = schedule(order, new int[order.length]);
-            return new long[] {nightNotAtEnd(order), timing[0], timing[2], timing[1], endpointGap(order), timing[3]};
+            long endpoints = fromStart == null ? endpointGap(order) : 0;
+            return new long[] {nightNotAtEnd(order), timing[0], timing[1], timing[2], endpoints};
         }
 
         /** 야경 장소가 끝 nightCount 자리 밖에 있는 수. */

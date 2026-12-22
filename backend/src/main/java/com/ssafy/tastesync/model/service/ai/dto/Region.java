@@ -1,11 +1,10 @@
 package com.ssafy.tastesync.model.service.ai.dto;
 
 /**
- * 후보 권역 하나 (AI 전송용). 한 대안을 한 권역에서 고르고, 부족하면 nearest 권역을 더 쓰게 한다.
+ * 후보 지역 하나 (AI 전송용). CandidateSelector 가 반경으로 묶은 지역이다. 대안 1은 A, 대안 2는 B 의 후보만 쓴다.
  *
- * @param name    R1~R4 (중심 경도 서→동 순)
- * @param nearest 중심이 가장 가까운 다른 권역. 권역이 하나뿐이면 null
- * @param count   이 권역의 후보 수
+ * @param name  A 또는 B
+ * @param count 이 지역의 후보 수
  */
-public record Region(String name, String nearest, int count) {
+public record Region(String name, int count) {
 }

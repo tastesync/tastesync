@@ -12,7 +12,7 @@ import com.ssafy.tastesync.config.AiProperties;
 
 class AiCallLimiterTest {
 
-    private final AiCallLimiter limiter = new AiCallLimiter(new AiProperties(20, 30, 1, 30, 5, null, null, null));
+    private final AiCallLimiter limiter = new AiCallLimiter(new AiProperties(20, 30, 1, 30, 5, null, null, null, 0, 0));
 
     @Test
     void acquire_upToDailyLimit_ok_thenI005() {
