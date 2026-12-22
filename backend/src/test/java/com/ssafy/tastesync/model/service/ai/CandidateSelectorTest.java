@@ -24,6 +24,7 @@ import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
 import com.ssafy.tastesync.model.service.ai.dto.Region;
+import com.ssafy.tastesync.model.service.ai.dto.StartPoint;
 
 /**
  * 점수 = 평균 일치도 + 최소 개인 일치도 (개인 일치도는 그 사람 태그 중 겹치는 비율). 동점은 무작위라서
@@ -332,6 +333,65 @@ class CandidateSelectorTest {
 
         assertThat(first).isEqualTo(new Candidate(9L, "장소9", List.of(InterestTag.SEA, InterestTag.NIGHT_VIEW),
                 90, 5000, new BigDecimal("33.4996"), new BigDecimal("126.5312")));
+    }
+
+    @Test
+    void select_withStart_candidatesAroundStartOnly() {
+        // 출발지가 동쪽 무리 옆이면 서쪽은 쓰지 않고, 지역 A·B 로 나누지 않는다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 20, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip(), start(EAST[0] + 0.02, EAST[1]));
+
+        assertThat(result.startApplied()).isTrue();
+        assertThat(result.regions()).isEmpty();
+        assertThat(result.candidates()).hasSize(20)
+                .allSatisfy(candidate -> assertThat(candidate.region()).isNull())
+                .extracting(Candidate::attractionNo).allMatch(no -> no > 100);
+    }
+
+    @Test
+    void select_startNearSparsePlaces_widensRadius() {
+        // 출발지에서 8~9km 떨어진 곳에만 장소가 있으면 10km 로 넓혀 고른다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>(cluster(1, 15, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+        double eightKmWest = 8.5 / (111.32 * Math.cos(Math.toRadians(33.4)));
+
+        CandidateSet result = areaSelector().select(trip(), start(EAST[0], EAST[1] - eightKmWest));
+
+        assertThat(result.startApplied()).isTrue();
+        assertThat(result.candidates()).hasSize(15);
+    }
+
+    @Test
+    void select_startOutsideJeju_fallsBackToRegions() {
+        // 서울 출발지 근처에는 장소가 없다. 출발지 없이 지역 A·B 로 고른다
+        givenPreferences("SEA");
+        List<Attraction> pool = new ArrayList<>();
+        pool.addAll(cluster(1, 20, "SEA", WEST));
+        pool.addAll(cluster(101, 20, "SEA", EAST));
+        given(attractionDao.findTagged(JEJU)).willReturn(pool);
+
+        CandidateSet result = areaSelector().select(trip(), start(37.5665, 126.9780));
+
+        assertThat(result.startApplied()).isFalse();
+        assertThat(result.regions()).hasSize(2);
+    }
+
+    @Test
+    void select_noStart_startNotApplied() {
+        givenPreferences("SEA");
+        given(attractionDao.findTagged(JEJU)).willReturn(cluster(1, 20, "SEA", WEST));
+
+        assertThat(areaSelector().select(trip()).startApplied()).isFalse();
+    }
+
+    private static StartPoint start(double latitude, double longitude) {
+        return new StartPoint("출발지", BigDecimal.valueOf(latitude), BigDecimal.valueOf(longitude));
     }
 
     private static List<Candidate> inRegion(CandidateSet result, String region) {

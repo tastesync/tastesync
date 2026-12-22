@@ -23,6 +23,7 @@ import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 import com.ssafy.tastesync.model.service.ai.dto.CandidateSet;
 import com.ssafy.tastesync.model.service.ai.dto.Region;
+import com.ssafy.tastesync.model.service.ai.dto.StartPoint;
 
 import lombok.RequiredArgsConstructor;
 
@@ -43,6 +44,10 @@ import lombok.RequiredArgsConstructor;
  *       candidateLimit 곳을 고르고, 한 지역도 못 만들면 예전처럼 전체에서 고른다 (둘 다 지역 표시 없음)</li>
  *   <li>좌표가 없는 관광지는 지역에 들지 않는다. 반경 설정이 0 이하이면 지역을 나누지 않는다</li>
  * </ul>
+ * <b>출발지</b>: 방장이 출발지(숙소 등)를 고르면 기준점을 출발지로 고정하고, 반경 7km → 10km 안에서 같은 조건
+ * (겹치는 곳 12곳, 참여자마다 2곳)을 만족하는 첫 반경의 관광지에서 candidateLimit 곳을 고른다. 두 대안은 같은 지역에서
+ * 나오므로 지역 표시는 없다. 조건을 만족하지 못하면(바다 위, 제주 밖, 장소가 드문 곳) 출발지 없이 고르고
+ * startApplied 가 false 다.
  * 점수 (평균 일치도 + 최소 개인 일치도, 0 ~ 2)
  * <ul>
  *   <li>개인 일치도: 그 사람이 고른 태그 중 관광지 태그와 겹치는 비율 (0 ~ 1)</li>
@@ -83,7 +88,13 @@ public class CandidateSelector {
     private final TripPreferenceDao tripPreferenceDao;
     private final AiProperties properties;
 
+    /** 출발지 없이 고른다. */
     public CandidateSet select(Trip trip) {
+        return select(trip, null);
+    }
+
+    /** @param start 출발지. null 이면 지역 두 곳을 서버가 정한다 */
+    public CandidateSet select(Trip trip, StartPoint start) {
         List<Attraction> pool = new ArrayList<>(attractionDao.findTagged(trip.getSidoCode()));
         if (pool.size() < properties.minCandidates()) {
             throw new BusinessException(ResCode.I006);
@@ -107,6 +118,14 @@ public class CandidateSelector {
                 .toList();
 
         int limit = properties.candidateLimit();
+        List<Scored> aroundStart = areaAroundStart(ranked, preferences, start, cosLatitude);
+        if (aroundStart != null) {
+            List<Candidate> candidates = pick(aroundStart, preferences, limit).stream()
+                    .map(scored -> Candidate.from(scored.attraction()))
+                    .toList();
+            return new CandidateSet(candidates, preferences, List.of(), true);
+        }
+
         List<Area> areas = chooseAreas(ranked, preferences);
         if (areas.size() < REGION_NAMES.size()) {
             List<Scored> scope = areas.isEmpty() ? ranked : areas.getFirst().members();
@@ -154,13 +173,10 @@ public class CandidateSelector {
      * 끝내 두 지역이 안 되면 처음 찾은 한 지역, 그것도 없으면 빈 목록이다.
      */
     private List<Area> chooseAreas(List<Scored> ranked, List<AnonymousPreference> preferences) {
-        double firstRadius = properties.areaRadiusKm();
-        if (firstRadius <= 0) {
+        List<Double> radii = radii();
+        if (radii.isEmpty()) {
             return List.of();
         }
-        List<Double> radii = properties.areaMaxRadiusKm() > firstRadius
-                ? List.of(firstRadius, properties.areaMaxRadiusKm())
-                : List.of(firstRadius);
         int[] required = requiredMemberMatches(ranked, preferences);
         Area single = null;
         for (double radius : radii) {
@@ -180,6 +196,39 @@ public class CandidateSelector {
             }
         }
         return single == null ? List.of() : List.of(single);
+    }
+
+    /**
+     * 출발지 반경 안의 관광지(점수 순). 반경을 넓혀 가며 조건을 만족하는 첫 반경을 쓴다.
+     * 출발지가 없거나 좌표가 비었거나 어느 반경에서도 조건을 못 맞추면 null.
+     */
+    private List<Scored> areaAroundStart(List<Scored> ranked, List<AnonymousPreference> preferences,
+                                         StartPoint start, double cosLatitude) {
+        if (start == null || start.latitude() == null || start.longitude() == null) {
+            return null;
+        }
+        double xKm = start.longitude().doubleValue() * cosLatitude * KM_PER_DEGREE;
+        double yKm = start.latitude().doubleValue() * KM_PER_DEGREE;
+        int[] required = requiredMemberMatches(ranked, preferences);
+        for (double radius : radii()) {
+            List<Scored> members = ranked.stream()
+                    .filter(Scored::located)
+                    .filter(scored -> scored.distanceKm(xKm, yKm) <= radius)
+                    .toList();
+            if (qualifies(members, preferences, required)) {
+                return members;
+            }
+        }
+        return null;
+    }
+
+    /** 넓혀 볼 반경 목록 (areaRadiusKm, areaMaxRadiusKm). 반경 설정이 0 이하이면 빈 목록. */
+    private List<Double> radii() {
+        double first = properties.areaRadiusKm();
+        if (first <= 0) {
+            return List.of();
+        }
+        return properties.areaMaxRadiusKm() > first ? List.of(first, properties.areaMaxRadiusKm()) : List.of(first);
     }
 
     /** 참여자마다 지역에 있어야 하는 관광지 수: MIN_MEMBER_MATCHES 와 전체에 있는 수 중 작은 값. */
@@ -337,7 +386,11 @@ public class CandidateSelector {
 
         /** 직선거리(km). 수 km 범위라 평면 근사로 충분하다. */
         double distanceKm(Scored other) {
-            return Math.hypot(xKm - other.xKm, yKm - other.yKm);
+            return distanceKm(other.xKm, other.yKm);
+        }
+
+        double distanceKm(double otherXKm, double otherYKm) {
+            return Math.hypot(xKm - otherXKm, yKm - otherYKm);
         }
     }
 }

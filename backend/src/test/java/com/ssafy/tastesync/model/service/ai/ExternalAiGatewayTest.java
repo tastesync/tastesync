@@ -132,6 +132,25 @@ class ExternalAiGatewayTest {
     }
 
     @Test
+    void prompt_withStartName_nameOnlyInInputJson() {
+        AiPlanInput input = new AiPlanInput(AiTestData.candidates(5), List.of(), List.of(), "애월 숙소");
+
+        String prompt = gateway.prompt(input);
+
+        assertThat(prompt).contains("출발지(입력의 startName) 근처", "\"startName\":\"애월 숙소\"",
+                "같은 장소를 2곳 넘게 함께 쓰지 않는다");
+        assertThat(gateway.prompt(AiTestData.input(5))).doesNotContain("출발지(입력의 startName)");
+    }
+
+    @Test
+    void prompt_withRegions_noOverlapRule() {
+        AiPlanInput input = new AiPlanInput(AiTestData.candidates(5), List.of(),
+                List.of(new Region("A", 3), new Region("B", 2)));
+
+        assertThat(gateway.prompt(input)).doesNotContain("같은 장소를 2곳 넘게");
+    }
+
+    @Test
     void prompt_restaurantInOneRegionOnly_noRestaurantRule() {
         // 맛집이 지역 A 에만 있으면 대안 2가 맛집 규칙을 지킬 수 없으므로 규칙을 넣지 않는다
         List<Candidate> candidates = List.of(

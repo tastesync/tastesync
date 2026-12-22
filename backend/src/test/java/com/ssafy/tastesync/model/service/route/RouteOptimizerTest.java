@@ -13,7 +13,7 @@ import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.dto.response.ScheduleItem;
 
 /**
- * 순서 기준: 시간대 배치(식사·야경) → 출발·도착점(야경이 끝, 가장 먼 두 곳이 양 끝) → 총 이동 시간.
+ * 순서 기준: 야경이 끝 → 식사 시간 → 동선 비용(이동 × 2 + 대기 + 맛집·카페 붙음) → 출발·도착점(가장 먼 두 곳이 양 끝).
  * 장소는 일직선 위 위치(분)로 두고, 이동 시간 = 위치 차이로 만든다.
  */
 class RouteOptimizerTest {
@@ -125,6 +125,33 @@ class RouteOptimizerTest {
         return items.stream().map(ScheduleItem::attractionNo).toList();
     }
 
+    @Test
+    void optimize_withStart_beginsNearStartAndShiftsFirstVisit() {
+        // 위치: 101=10, 102=30, 103=0, 104=20. 출발지는 위치 32 → 102 가 2분으로 가장 가깝다.
+        // 출발지가 없으면 양 끝이 103·102 라 103 에서 시작할 수도 있지만, 출발지가 있으면 102 → 104 → 101 → 103
+        Day day = new Day().add(101, 10, 60).add(102, 30, 60).add(103, 0, 60).add(104, 20, 60);
+
+        List<ScheduleItem> items = day.optimize(NINE, 32);
+
+        assertThat(numbers(items)).containsExactly(102L, 104L, 101L, 103L);
+        // 09:00 + 2분을 5분 단위로 올린 시각
+        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(9, 5));
+    }
+
+    @Test
+    void optimize_waitForDinner_doesNotDetourToFillTime() {
+        // 102 가 저녁 맛집. 104 → 103 → 101 순서로 가면 이동 30분이고 저녁까지 기다린다.
+        // 대기를 없애려고 왔다 갔다 하는 순서를 고르면 안 된다
+        Day day = new Day().add(101, 20, 90).add(105, 5, 60, InterestTag.RESTAURANT).add(103, 10, 90)
+                .add(104, 0, 90).add(102, 30, 60, InterestTag.RESTAURANT);
+
+        List<ScheduleItem> items = day.optimize(NINE);
+
+        assertThat(day.drive(items)).isLessThanOrEqualTo(40);
+        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(items.getLast().visitTime()).isEqualTo(LocalTime.of(17, 30));
+    }
+
     /** 일직선 위 장소들. 이동 시간(분) = 위치 차이. */
     private static final class Day {
 
@@ -149,6 +176,31 @@ class RouteOptimizerTest {
                 }
             }
             return RouteOptimizer.optimize(items, tags, travel, dayStart);
+        }
+
+        /** 그 순서로 도는 이동 시간 합(분). */
+        int drive(List<ScheduleItem> ordered) {
+            List<Integer> path = ordered.stream().map(item -> positions.get(
+                    items.stream().map(ScheduleItem::attractionNo).toList().indexOf(item.attractionNo()))).toList();
+            int sum = 0;
+            for (int i = 1; i < path.size(); i++) {
+                sum += Math.abs(path.get(i) - path.get(i - 1));
+            }
+            return sum;
+        }
+
+        /** 출발지가 위치 startPosition 에 있을 때. */
+        List<ScheduleItem> optimize(int dayStart, int startPosition) {
+            int n = items.size();
+            int[][] travel = new int[n][n];
+            int[] fromStart = new int[n];
+            for (int i = 0; i < n; i++) {
+                fromStart[i] = Math.abs(startPosition - positions.get(i));
+                for (int j = 0; j < n; j++) {
+                    travel[i][j] = Math.abs(positions.get(i) - positions.get(j));
+                }
+            }
+            return RouteOptimizer.optimize(items, tags, travel, dayStart, fromStart);
         }
     }
 }

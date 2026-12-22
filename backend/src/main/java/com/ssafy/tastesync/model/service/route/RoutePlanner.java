@@ -29,16 +29,51 @@ public class RoutePlanner {
      * @return 새 순서와 시각의 항목. 항목이 1곳 이하이면 그대로
      */
     public List<ScheduleItem> plan(List<ScheduleItem> items, List<List<InterestTag>> tags) {
-        if (items.size() < 2) {
+        return plan(items, tags, null);
+    }
+
+    /**
+     * @param origin 출발지. 좌표만 쓴다 (나머지 값은 비워도 된다). null 이면 첫 장소에서 하루를 시작한다
+     */
+    public List<ScheduleItem> plan(List<ScheduleItem> items, List<List<InterestTag>> tags, ScheduleItem origin) {
+        if (items.isEmpty() || (items.size() < 2 && origin == null)) {
             return items;
         }
         int dayStart = items.getFirst().visitTime().toSecondOfDay() / 60;
-        return RouteOptimizer.optimize(items, tags, travelMinutes(items), dayStart);
+        int[] fromStart = origin == null ? null : fromOrigin(items, origin);
+        return RouteOptimizer.optimize(items, tags, travelMinutes(items), dayStart, fromStart);
     }
 
     /** 화면 표시용 구간 이동 시간 ({@link TravelTimes#fromPrevious}). */
     public List<Integer> travelMinutesFromPrevious(List<ScheduleItem> items) {
         return travelTimes.fromPrevious(items);
+    }
+
+    /**
+     * 화면 표시용 구간 이동 시간. 출발지가 있으면 첫 항목에 출발지에서 오는 시간(분, 올림)을 넣는다.
+     * 둘 중 하나라도 좌표가 없으면 null.
+     */
+    public List<Integer> travelMinutesFromPrevious(List<ScheduleItem> items, ScheduleItem origin) {
+        List<Integer> minutes = new ArrayList<>(travelTimes.fromPrevious(items));
+        if (origin != null && !items.isEmpty() && hasCoordinates(origin) && hasCoordinates(items.getFirst())) {
+            minutes.set(0, (int) Math.ceil(travelTimes.minutes(origin, items.getFirst())));
+        }
+        return minutes;
+    }
+
+    /** 출발지에서 각 항목까지의 이동 시간(분, 올림). 좌표가 없으면 0. */
+    private int[] fromOrigin(List<ScheduleItem> items, ScheduleItem origin) {
+        List<Leg> legs = items.stream().map(item -> new Leg(origin, item)).toList();
+        List<Double> minutes = travelTimes.minutes(legs);
+        int[] result = new int[items.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = (int) Math.ceil(minutes.get(i));
+        }
+        return result;
+    }
+
+    private static boolean hasCoordinates(ScheduleItem item) {
+        return item.latitude() != null && item.longitude() != null;
     }
 
     private int[][] travelMinutes(List<ScheduleItem> items) {

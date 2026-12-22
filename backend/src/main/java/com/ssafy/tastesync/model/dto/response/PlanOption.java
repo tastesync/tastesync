@@ -15,7 +15,8 @@ import com.ssafy.tastesync.model.dto.enums.InterestTag;
  * @param validation     이 대안의 검진 결과
  * @param itemTags       항목 관광지 번호 → 관심 분야 태그. 화면명세서 S05-a "09:30 · 자연" 표시용.
  *                       그림 3-22 에 없는 필드로, 화면명세서 우선에 따라 더했다 (6일차 안건 P7, 사용자 승인 12-16)
- * @param travelMinutes  items 와 같은 순서. 앞 장소에서 오는 자동차 이동 시간(분). 첫 항목·좌표 없는 구간은 null
+ * @param travelMinutes  items 와 같은 순서. 앞 장소에서 오는 자동차 이동 시간(분). 좌표 없는 구간은 null.
+ *                       첫 항목은 출발지에서 오는 시간이고, 출발지를 쓰지 않았으면 null
  */
 public record PlanOption(
         String title,
