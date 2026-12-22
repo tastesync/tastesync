@@ -38,7 +38,17 @@
     <select id="findByMno" resultType="TripSummaryRow">
         SELECT t.trip_id, t.title, t.start_date, t.end_date, s.sido_name,
                tm.role AS my_role,
-               (SELECT COUNT(*) FROM trip_members c WHERE c.trip_id = t.trip_id) AS member_count
+               (SELECT COUNT(*) FROM trip_members c WHERE c.trip_id = t.trip_id) AS member_count,
+               (SELECT a.first_image1
+                FROM trip_days d
+                JOIN trip_items i ON i.day_id = d.day_id
+                JOIN attractions a ON a.attraction_no = i.attraction_no
+                WHERE d.trip_id = t.trip_id
+                  AND a.first_image1 != ''
+                ORDER BY CASE WHEN FIND_IN_SET('SEA', a.interest_tags) > 0
+                                OR FIND_IN_SET('NATURE', a.interest_tags) > 0 THEN 0 ELSE 1 END,
+                         d.day_no, i.sort_order
+                LIMIT 1) AS cover_image
         FROM trip_members tm
         JOIN trips t ON t.trip_id = tm.trip_id
         JOIN sidos s ON s.sido_code = t.sido_code

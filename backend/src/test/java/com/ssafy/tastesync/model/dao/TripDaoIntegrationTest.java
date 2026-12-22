@@ -102,6 +102,38 @@ class TripDaoIntegrationTest {
     }
 
     @Test
+    void findByMno_seaOrNaturePlace_becomesCover() {
+        Trip trip = insertTrip(owner, "제주 여행", 2);
+        List<TripDay> days = tripDayDao.findByTripId(trip.getTripId());
+        insertItem(days.get(0), 1, insertAttraction("카페", "CAFE", "cafe.jpg"));
+        insertItem(days.get(0), 2, insertAttraction("사진 없는 해변", "SEA", ""));
+        insertItem(days.get(1), 1, insertAttraction("해변", "LEPORTS,SEA", "sea.jpg"));
+        insertItem(days.get(1), 2, insertAttraction("오름", "NATURE", "nature.jpg"));
+
+        assertThat(findCover(trip)).isEqualTo("sea.jpg");
+    }
+
+    @Test
+    void findByMno_noSeaOrNaturePlace_firstPhotoBecomesCover() {
+        Trip trip = insertTrip(owner, "제주 여행", 1);
+        TripDay day = tripDayDao.findByTripId(trip.getTripId()).get(0);
+        insertItem(day, 1, null);
+        insertItem(day, 2, insertAttraction("태그 없는 곳", null, "first.jpg"));
+        insertItem(day, 3, insertAttraction("카페", "CAFE", "cafe.jpg"));
+
+        assertThat(findCover(trip)).isEqualTo("first.jpg");
+    }
+
+    @Test
+    void findByMno_noPhoto_coverIsNull() {
+        Trip trip = insertTrip(owner, "제주 여행", 1);
+        assertThat(findCover(trip)).isNull();
+
+        insertItem(tripDayDao.findByTripId(trip.getTripId()).get(0), 1, insertAttraction("해변", "SEA", null));
+        assertThat(findCover(trip)).isNull();
+    }
+
+    @Test
     void findMembersByTripId_ownerFirstWithName() {
         Trip trip = insertTrip(owner, "제주 여행", 1);
         tripMemberDao.insert(TripMember.of(trip.getTripId(), joiner.getMno(), TripRole.MEMBER));
@@ -148,6 +180,26 @@ class TripDaoIntegrationTest {
         assertThat(tripDao.findById(trip.getTripId())).isNull();
         assertThat(tripDayDao.findByTripId(trip.getTripId())).isEmpty();
         assertThat(tripMemberDao.findByTripId(trip.getTripId())).isEmpty();
+    }
+
+    private String findCover(Trip trip) {
+        return tripDao.findByMno(owner.getMno()).stream()
+                .filter(row -> row.getTripId().equals(trip.getTripId())).findFirst().orElseThrow().getCoverImage();
+    }
+
+    private Long insertAttraction(String title, String tags, String image) {
+        jdbcTemplate.update("INSERT IGNORE INTO guguns (sido_code, gugun_code, gugun_name) VALUES (?, 4, '서귀포시')", SIDO_CODE);
+        jdbcTemplate.update("INSERT IGNORE INTO content_types (content_type_id, content_type_name) VALUES (12, '관광지')");
+        jdbcTemplate.update("""
+                INSERT INTO attractions (title, content_type_id, sido_code, gugun_code, first_image1, interest_tags)
+                VALUES (?, 12, ?, 4, ?, ?)
+                """, title, SIDO_CODE, image, tags);
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private void insertItem(TripDay day, int sortOrder, Long attractionNo) {
+        jdbcTemplate.update("INSERT INTO trip_items (day_id, attraction_no, place_name, sort_order) VALUES (?, ?, '장소', ?)",
+                day.getDayId(), attractionNo, sortOrder);
     }
 
     private Member insertMember(String email, String name) {
