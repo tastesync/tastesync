@@ -32,6 +32,7 @@ import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ExternalAiGatewayTest {
@@ -86,6 +87,49 @@ class ExternalAiGatewayTest {
 
         gateway.generate(AiTestData.input(5));
         server.verify();
+    }
+
+    @Test
+    void generate_responsesApi_sendsStrictSchema() {
+        server.expect(requestTo(URL)).andExpect(request -> {
+            JsonNode format = jsonMapper.readTree(((MockClientHttpRequest) request).getBodyAsString())
+                    .path("text").path("format");
+            assertThat(format.path("type").asString()).isEqualTo("json_schema");
+            assertStrictSchema(format);
+        }).andRespond(withSuccess("{\"output_text\":\"" + MODEL_JSON + "\"}", MediaType.APPLICATION_JSON));
+
+        gateway.generate(AiTestData.input(5));
+        server.verify();
+    }
+
+    @Test
+    void generate_chatCompletions_sendsStrictSchema() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer chatServer = MockRestServiceServer.bindTo(builder).build();
+        ExternalAiGateway chatGateway = new ExternalAiGateway(new AiProperties(20, 30, 1, 30, 5,
+                "https://gms.example/v1", KEY, "gpt-6-luna", 0, 0), jsonMapper, builder);
+        chatServer.expect(requestTo("https://gms.example/v1/chat/completions")).andExpect(request -> {
+            JsonNode format = jsonMapper.readTree(((MockClientHttpRequest) request).getBodyAsString())
+                    .path("response_format");
+            assertThat(format.path("type").asString()).isEqualTo("json_schema");
+            assertStrictSchema(format.path("json_schema"));
+        }).andRespond(withSuccess("{\"choices\":[{\"message\":{\"content\":\"" + MODEL_JSON + "\"}}]}",
+                MediaType.APPLICATION_JSON));
+
+        chatGateway.generate(AiTestData.input(5));
+        chatServer.verify();
+    }
+
+    /** 대안 2개, 장소 4~6곳, 후보 번호만. */
+    private static void assertStrictSchema(JsonNode format) {
+        assertThat(format.path("strict").asBoolean()).isTrue();
+        JsonNode options = format.path("schema").path("properties").path("options");
+        assertThat(options.path("minItems").asInt()).isEqualTo(2);
+        assertThat(options.path("maxItems").asInt()).isEqualTo(2);
+        JsonNode items = options.path("items").path("properties").path("items");
+        assertThat(items.path("minItems").asInt()).isEqualTo(4);
+        assertThat(items.path("maxItems").asInt()).isEqualTo(6);
+        assertThat(items.path("items").path("properties").path("attractionNo").path("enum").size()).isEqualTo(5);
     }
 
     @Test

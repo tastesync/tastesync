@@ -25,6 +25,7 @@ import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanInput;
 import com.ssafy.tastesync.model.service.ai.dto.AiPlanResult;
+import com.ssafy.tastesync.model.service.ai.dto.Candidate;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
@@ -38,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       (3일차 GMS 시험. GMS 는 Responses API).</li>
  *   <li>timeoutSeconds(30)를 넘으면 I003, 연결 실패·4xx·5xx 는 I001, 응답 형식 오류는 I002.</li>
  *   <li>보내는 값은 AiPlanInput(후보, 참여자별 관심 분야)뿐이다. 키와 응답 원문은 로그·예외에 남기지 않는다.</li>
+ *   <li>응답 형식은 JSON 스키마(strict)로 지정한다. 대안 2개, 장소 4~6곳, 후보에 있는 번호만 나온다. 프롬프트로만
+ *       부탁하면 장소를 7~8곳 고르는 일이 잦아 I002 가 났다. 스키마로 못 막는 규칙(중복, 지역)은 서비스가 확인한다.</li>
  *   <li>프롬프트는 문서에 없어 3일차 시험 프롬프트를 쓴다 (5일차 안건 N6).</li>
  * </ul>
  */
@@ -60,6 +63,11 @@ public class ExternalAiGateway implements AiGateway {
                 }
               ]
             }""";
+
+    private static final String SCHEMA_NAME = "ai_plan_result";
+    private static final int OPTION_COUNT = 2;
+    private static final int MIN_ITEMS = 4;
+    private static final int MAX_ITEMS = 6;
 
     private final AiProperties properties;
     private final JsonMapper jsonMapper;
@@ -139,12 +147,37 @@ public class ExternalAiGateway implements AiGateway {
         body.put("model", properties.model());
         if (endpoint().endsWith("/responses")) {
             body.put("input", messages);
-            body.put("text", Map.of("format", Map.of("type", "json_object")));
+            body.put("text", Map.of("format", Map.of("type", "json_schema", "name", SCHEMA_NAME,
+                    "strict", true, "schema", resultSchema(input))));
         } else {
             body.put("messages", messages);
-            body.put("response_format", Map.of("type", "json_object"));
+            body.put("response_format", Map.of("type", "json_schema", "json_schema",
+                    Map.of("name", SCHEMA_NAME, "strict", true, "schema", resultSchema(input))));
         }
         return body;
+    }
+
+    /** AiPlanResult 의 JSON 스키마. 개수는 BasicAiPlanService.verifyResult 의 규칙과 같다. */
+    private static Map<String, Object> resultSchema(AiPlanInput input) {
+        List<Long> attractionNos = input.candidates().stream().map(Candidate::attractionNo).toList();
+        Map<String, Object> item = objectSchema(Map.of(
+                "attractionNo", Map.of("type", "integer", "enum", attractionNos),
+                "stayMinutes", Map.of("type", "integer")));
+        Map<String, Object> option = objectSchema(Map.of(
+                "title", Map.of("type", "string"),
+                "reason", Map.of("type", "string"),
+                "items", arraySchema(item, MIN_ITEMS, MAX_ITEMS)));
+        return objectSchema(Map.of("options", arraySchema(option, OPTION_COUNT, OPTION_COUNT)));
+    }
+
+    /** strict 모드는 모든 속성이 required 이고 다른 속성이 없어야 한다. */
+    private static Map<String, Object> objectSchema(Map<String, Object> properties) {
+        return Map.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()),
+                "additionalProperties", false);
+    }
+
+    private static Map<String, Object> arraySchema(Map<String, Object> items, int min, int max) {
+        return Map.of("type", "array", "items", items, "minItems", min, "maxItems", max);
     }
 
     /**
