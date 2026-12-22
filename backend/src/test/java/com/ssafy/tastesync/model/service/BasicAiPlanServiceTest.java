@@ -115,7 +115,7 @@ class BasicAiPlanServiceTest {
         assertThat(item.placeName()).isEqualTo("장소101");
         assertThat(item.address()).isEqualTo("제주 주소 101");
         assertThat(item.latitude()).isEqualByComparingTo("33.4");
-        assertThat(item.visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(item.visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(item.stayMinutes()).isEqualTo(60);
         assertThat(first.totalCost()).isEqualTo(20000);
         assertThat(first.hasUnknownCost()).isFalse();
@@ -201,7 +201,7 @@ class BasicAiPlanServiceTest {
     }
 
     @Test
-    void create_aiVisitTimeIgnored_dayStartsAtNine() {
+    void create_aiVisitTimeIgnored_dayStartsAtTenThirty() {
         // 방문 시각은 서버가 정하므로 AI 가 시각을 안 주거나 엉뚱하게 줘도 형식 오류가 아니다
         given(aiGateway.generate(any())).willReturn(result(
                 new AiOption("t", "r", List.of(item(101, null, 60), item(102, "9:7", 60),
@@ -210,7 +210,7 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(items.getFirst().visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(items).extracting(ScheduleItem::attractionNo).containsExactlyInAnyOrder(101L, 102L, 103L, 104L);
     }
 
@@ -243,8 +243,8 @@ class BasicAiPlanServiceTest {
 
         List<ScheduleItem> items = service.create(MNO, TRIP_ID, DAY_ID).plans().getFirst().items();
 
-        // 순서와 시각은 서버가 정한다. 하루는 09:00 에 시작한다
-        assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(9, 0));
+        // 순서와 시각은 서버가 정한다. 하루는 10:30 에 시작한다
+        assertThat(items.get(0).visitTime()).isEqualTo(LocalTime.of(10, 30));
         assertThat(items).allSatisfy(item -> assertThat(item.visitTime().getMinute() % 5).isZero());
         // 검진과 같은 계산이므로 이동 시간 오류가 남지 않는다
         assertThat(new TravelTimeRule(TRAVEL_TIMES).check(items)).isEmpty();
@@ -283,7 +283,7 @@ class BasicAiPlanServiceTest {
         // 좌표가 없으면 이동 시간 0 으로 보고, 앞 장소가 끝나는 시각에 이어 붙인다 (순서는 그대로)
         assertThat(items).extracting(ScheduleItem::attractionNo).containsExactly(201L, 202L, 203L, 204L);
         assertThat(items).extracting(ScheduleItem::visitTime).containsExactly(
-                LocalTime.of(9, 0), LocalTime.of(10, 30), LocalTime.of(11, 30), LocalTime.of(12, 30));
+                LocalTime.of(10, 30), LocalTime.of(12, 0), LocalTime.of(13, 0), LocalTime.of(14, 0));
     }
 
     @Test
@@ -351,8 +351,8 @@ class BasicAiPlanServiceTest {
         assertThat(response.startApplied()).isTrue();
         PlanOption first = response.plans().getFirst();
         assertThat(first.travelMinutes().getFirst()).isEqualTo(12);
-        // 09:00 + 12분을 5분 단위로 올린 시각
-        assertThat(first.items().getFirst().visitTime()).isEqualTo(LocalTime.of(9, 15));
+        // 10:30 + 12분을 5분 단위로 올린 시각
+        assertThat(first.items().getFirst().visitTime()).isEqualTo(LocalTime.of(10, 45));
         verify(candidateSelector).select(any(), eq(DAY_ID), eq(new StartPoint("애월 숙소", new BigDecimal("33.45"),
                 new BigDecimal("126.5"))));
         verify(aiGateway).generate(argThat(input -> "애월 숙소".equals(input.startName())));
@@ -368,7 +368,7 @@ class BasicAiPlanServiceTest {
 
         assertThat(response.startApplied()).isFalse();
         assertThat(response.plans().getFirst().travelMinutes().getFirst()).isNull();
-        assertThat(response.plans().getFirst().items().getFirst().visitTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(response.plans().getFirst().items().getFirst().visitTime()).isEqualTo(LocalTime.of(10, 30));
         verify(aiGateway).generate(argThat(input -> input.startName() == null));
     }
 

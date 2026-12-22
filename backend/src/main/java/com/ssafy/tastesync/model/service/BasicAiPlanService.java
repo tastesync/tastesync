@@ -51,14 +51,14 @@ import lombok.RequiredArgsConstructor;
  *       I003·I001 은 그대로 던진다</li>
  *   <li>장소명·주소·좌표·비용을 DB 값으로 채우고, 방문 순서·시각을 자동차 이동 시간으로 다시 정한 뒤, 대안마다 검진한다</li>
  * </ol>
- * AI 는 장소만 고르고, 순서와 시각은 서버가 정한다 (RoutePlanner, 하루 시작 09:00). AI 에 시각 계산을 맡기면
+ * AI 는 장소만 고르고, 순서와 시각은 서버가 정한다 (RoutePlanner, 하루 시작 10:30). AI 에 시각 계산을 맡기면
  * 추론이 길어져 30초 제한(I003)을 자주 넘기고, 좌표로 이동 시간을 정확히 계산하지 못해 동선도 어긋난다.
  */
 @Service
 @RequiredArgsConstructor
 public class BasicAiPlanService implements AiPlanService {
 
-    private static final LocalTime DAY_START = LocalTime.of(9, 0);
+    private static final LocalTime DAY_START = LocalTime.of(10, 30);
     private static final int OPTION_COUNT = 2;
     private static final int MIN_ITEMS = 4;
     private static final int MAX_ITEMS = 6;
@@ -163,8 +163,8 @@ public class BasicAiPlanService implements AiPlanService {
      * 대안 항목을 ScheduleItem 으로 만든다. itemId 는 null.
      * 장소명·좌표·비용은 후보(DB 값), 주소는 후보에 없어 AttractionService.getReference 로 채운다 (명세 F08 5번, 안건 N2).
      * 장소와 체류 시간은 AI 값이다. 방문 순서와 시각은 RoutePlanner 가 자동차 이동 시간으로 다시 정한다
-     * (시간대 배치 → 출발·도착점 → 총 이동 시간 순. 하루 시작은 09:00). AI 가 준 visitTime 은 쓰지 않는다.
-     * 출발지가 있으면 첫 장소는 09:00 + 출발지에서 오는 시간에 시작한다.
+     * (야경·식사 시간 → 동선 비용 순. 하루 시작은 10:30). AI 가 준 visitTime 은 쓰지 않는다.
+     * 출발지가 있으면 첫 장소는 10:30 + 출발지에서 오는 시간에 시작한다.
      */
     private List<ScheduleItem> fillItems(AiOption option, Map<Long, Candidate> candidates, ScheduleItem origin) {
         List<ScheduleItem> items = new ArrayList<>();
