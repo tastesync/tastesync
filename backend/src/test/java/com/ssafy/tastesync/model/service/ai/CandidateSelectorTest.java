@@ -15,10 +15,12 @@ import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dao.AttractionDao;
+import com.ssafy.tastesync.model.dao.TripItemDao;
 import com.ssafy.tastesync.model.dao.TripPreferenceDao;
 import com.ssafy.tastesync.model.dto.Attraction;
 import com.ssafy.tastesync.model.dto.MemberPreferenceRow;
 import com.ssafy.tastesync.model.dto.Trip;
+import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
@@ -34,21 +36,23 @@ import com.ssafy.tastesync.model.service.ai.dto.StartPoint;
 class CandidateSelectorTest {
 
     private static final Long TRIP_ID = 10L;
+    private static final Long DAY_ID = 100L;
     private static final int JEJU = 39;
 
     private final AttractionDao attractionDao = mock(AttractionDao.class);
     private final TripPreferenceDao tripPreferenceDao = mock(TripPreferenceDao.class);
+    private final TripItemDao tripItemDao = mock(TripItemDao.class);
 
     /** 지역을 나누지 않는 선택기 (반경 0). 고르는 순서 테스트용. */
     private CandidateSelector selector(int candidateLimit) {
         AiProperties properties = new AiProperties(20, 30, 1, candidateLimit, 5, null, null, null, 0, 0);
-        return new CandidateSelector(attractionDao, tripPreferenceDao, properties);
+        return new CandidateSelector(attractionDao, tripPreferenceDao, tripItemDao, properties);
     }
 
     /** 운영 설정과 같은 반경 7km, 최대 10km 선택기. */
     private CandidateSelector areaSelector() {
         AiProperties properties = new AiProperties(20, 30, 1, 30, 5, null, null, null, 7, 10);
-        return new CandidateSelector(attractionDao, tripPreferenceDao, properties);
+        return new CandidateSelector(attractionDao, tripPreferenceDao, tripItemDao, properties);
     }
 
     // 지역 테스트용 무리 중심. 서쪽-동쪽 약 56km, 남쪽은 두 곳에서 약 33km
@@ -64,7 +68,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(101, 20, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.regions()).containsExactly(new Region("A", 15), new Region("B", 15));
         assertThat(result.candidates()).hasSize(30);
@@ -87,7 +91,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(901, 3, "SEA", new double[] {33.96, 126.30}));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.candidates()).extracting(Candidate::attractionNo).noneMatch(no -> no > 900);
     }
@@ -101,7 +105,7 @@ class CandidateSelectorTest {
         pool.addAll(line(101, 12, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.regions()).containsExactly(new Region("A", 12), new Region("B", 12));
         assertThat(maxDistanceKm(inRegion(result, "A"))).isLessThanOrEqualTo(20);
@@ -117,7 +121,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(101, 3, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.regions()).isEmpty();
         assertThat(result.candidates()).hasSize(20)
@@ -137,7 +141,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(251, 3, "HISTORY", new double[] {SOUTH[0] + 0.01, SOUTH[1]}));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.regions()).hasSize(2);
         assertThat(result.candidates()).extracting(Candidate::attractionNo).allMatch(no -> no > 100);
@@ -155,7 +159,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(101, 5, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip());
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, null);
 
         assertThat(result.regions()).isEmpty();
         assertThat(result.candidates()).hasSize(10);
@@ -173,7 +177,7 @@ class CandidateSelectorTest {
                 attraction(5L, "CAFE"),             // 1번째 사람만
                 attraction(6L, "SHOPPING"));        // 아무와도 안 겹침
 
-        List<Long> order = selector(30).select(trip()).candidates().stream().map(Candidate::attractionNo).toList();
+        List<Long> order = selector(30).select(trip(), DAY_ID, null).candidates().stream().map(Candidate::attractionNo).toList();
 
         // 모두 만족 → 1번째 사람(SEA) → 3번째 사람 → 1번째 사람(CAFE) → 나머지
         assertThat(order).hasSize(6);
@@ -192,7 +196,7 @@ class CandidateSelectorTest {
         pool.addAll(attractions(301, 10, "NATURE"));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        List<Candidate> candidates = selector(30).select(trip()).candidates();
+        List<Candidate> candidates = selector(30).select(trip(), DAY_ID, null).candidates();
 
         assertThat(candidates).hasSize(30);
         assertThat(countExactTags(candidates, "SEA,HISTORY,NATURE")).isEqualTo(15);
@@ -211,7 +215,7 @@ class CandidateSelectorTest {
         pool.addAll(attractions(201, 10, "HISTORY"));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        List<Candidate> candidates = selector(30).select(trip()).candidates();
+        List<Candidate> candidates = selector(30).select(trip(), DAY_ID, null).candidates();
 
         assertThat(candidates).hasSize(30);
         assertThat(countExactTags(candidates, "CAFE")).isEqualTo(15);
@@ -229,7 +233,7 @@ class CandidateSelectorTest {
         pool.addAll(attractions(201, 20, "SHOPPING"));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        List<Candidate> candidates = selector(30).select(trip()).candidates();
+        List<Candidate> candidates = selector(30).select(trip(), DAY_ID, null).candidates();
 
         assertThat(candidates).hasSize(30);
         assertThat(countExactTags(candidates, "HISTORY")).isEqualTo(2);
@@ -245,7 +249,7 @@ class CandidateSelectorTest {
         pool.addAll(attractions(101, 5, "NIGHT_VIEW"));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        List<Candidate> candidates = selector(10).select(trip()).candidates();
+        List<Candidate> candidates = selector(10).select(trip(), DAY_ID, null).candidates();
 
         // 점수 순이면 야경은 거의 안 들어온다. 번갈아 고르므로 10곳 중 4곳 이상이다
         assertThat(candidates).hasSize(10);
@@ -259,7 +263,7 @@ class CandidateSelectorTest {
         givenPool(attraction(1L, "SEA"), attraction(2L, "SEA,CAFE"), attraction(3L, "HISTORY"),
                 attraction(4L, "NATURE"), attraction(5L, "SHOPPING"));
 
-        assertThat(selector(30).select(trip()).candidates().getFirst().attractionNo()).isEqualTo(2L);
+        assertThat(selector(30).select(trip(), DAY_ID, null).candidates().getFirst().attractionNo()).isEqualTo(2L);
     }
 
     @Test
@@ -268,7 +272,7 @@ class CandidateSelectorTest {
         givenPool(attraction(1L, "SEA"), attraction(2L, "SEA,CAFE"), attraction(3L, "NATURE"),
                 attraction(4L, "HISTORY"), attraction(5L, "CAFE"), attraction(6L, "SEA,NATURE"));
 
-        List<Long> top = selector(3).select(trip()).candidates().stream().map(Candidate::attractionNo).toList();
+        List<Long> top = selector(3).select(trip(), DAY_ID, null).candidates().stream().map(Candidate::attractionNo).toList();
 
         assertThat(top).containsExactlyInAnyOrder(1L, 2L, 6L);
     }
@@ -279,7 +283,7 @@ class CandidateSelectorTest {
         givenPool(attraction(1L, "SEA"), attraction(2L, "NATURE"), attraction(3L, "CAFE"),
                 attraction(4L, "HISTORY"), attraction(5L, "SHOPPING"));
 
-        CandidateSet result = selector(30).select(trip());
+        CandidateSet result = selector(30).select(trip(), DAY_ID, null);
 
         assertThat(result.preferences()).containsExactly(new AnonymousPreference(List.of(InterestTag.SEA)));
         // 입력한 1명만 보므로 SEA 관광지는 평균 1 + 최소 1 = 2점으로 맨 앞
@@ -293,7 +297,7 @@ class CandidateSelectorTest {
         givenPool(attraction(1L, "HISTORY"), attraction(2L, "SEA"), attraction(3L, "SHOPPING"),
                 attraction(4L, "CAFE"), attraction(5L, "NIGHT_VIEW"), attraction(6L, "LEPORTS"));
 
-        CandidateSet result = selector(2).select(trip());
+        CandidateSet result = selector(2).select(trip(), DAY_ID, null);
 
         assertThat(result.preferences()).containsExactly(CandidateSelector.DEFAULT_PREFERENCE);
         assertThat(result.candidates()).extracting(Candidate::attractionNo).containsExactlyInAnyOrder(2L, 4L);
@@ -304,7 +308,7 @@ class CandidateSelectorTest {
         givenPreferences("SEA");
         givenPool(attraction(1L, "SEA"), attraction(2L, "SEA"), attraction(3L, "SEA"), attraction(4L, "SEA"));
 
-        assertThatThrownBy(() -> selector(30).select(trip()))
+        assertThatThrownBy(() -> selector(30).select(trip(), DAY_ID, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getResCode()).isEqualTo(ResCode.I006));
     }
@@ -315,7 +319,7 @@ class CandidateSelectorTest {
         givenPool(attraction(1L, "SEA"), attraction(2L, "SEA"), attraction(3L, "SEA"), attraction(4L, "SEA"),
                 attraction(5L, "SEA"));
 
-        assertThat(selector(30).select(trip()).candidates()).hasSize(5);
+        assertThat(selector(30).select(trip(), DAY_ID, null).candidates()).hasSize(5);
     }
 
     @Test
@@ -329,7 +333,7 @@ class CandidateSelectorTest {
         pool.add(sea);
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        Candidate first = selector(30).select(trip()).candidates().getFirst();
+        Candidate first = selector(30).select(trip(), DAY_ID, null).candidates().getFirst();
 
         assertThat(first).isEqualTo(new Candidate(9L, "장소9", List.of(InterestTag.SEA, InterestTag.NIGHT_VIEW),
                 90, 5000, new BigDecimal("33.4996"), new BigDecimal("126.5312")));
@@ -344,7 +348,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(101, 20, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip(), start(EAST[0] + 0.02, EAST[1]));
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, start(EAST[0] + 0.02, EAST[1]));
 
         assertThat(result.startApplied()).isTrue();
         assertThat(result.regions()).isEmpty();
@@ -361,7 +365,7 @@ class CandidateSelectorTest {
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
         double eightKmWest = 8.5 / (111.32 * Math.cos(Math.toRadians(33.4)));
 
-        CandidateSet result = areaSelector().select(trip(), start(EAST[0], EAST[1] - eightKmWest));
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, start(EAST[0], EAST[1] - eightKmWest));
 
         assertThat(result.startApplied()).isTrue();
         assertThat(result.candidates()).hasSize(15);
@@ -376,7 +380,7 @@ class CandidateSelectorTest {
         pool.addAll(cluster(101, 20, "SEA", EAST));
         given(attractionDao.findTagged(JEJU)).willReturn(pool);
 
-        CandidateSet result = areaSelector().select(trip(), start(37.5665, 126.9780));
+        CandidateSet result = areaSelector().select(trip(), DAY_ID, start(37.5665, 126.9780));
 
         assertThat(result.startApplied()).isFalse();
         assertThat(result.regions()).hasSize(2);
@@ -387,7 +391,33 @@ class CandidateSelectorTest {
         givenPreferences("SEA");
         given(attractionDao.findTagged(JEJU)).willReturn(cluster(1, 20, "SEA", WEST));
 
-        assertThat(areaSelector().select(trip()).startApplied()).isFalse();
+        assertThat(areaSelector().select(trip(), DAY_ID, null).startApplied()).isFalse();
+    }
+
+    @Test
+    void select_placesOnOtherDays_excluded() {
+        // 1~5번은 다른 일차에, 6번은 대안을 받는 일차에 있다. 직접 추가한 항목은 관광지 번호가 없다
+        givenPreferences("SEA");
+        given(attractionDao.findTagged(JEJU)).willReturn(cluster(1, 20, "SEA", WEST));
+        List<TripItem> items = new ArrayList<>();
+        for (long no = 1; no <= 5; no++) {
+            items.add(tripItem(DAY_ID + 1, no));
+        }
+        items.add(tripItem(DAY_ID, 6L));
+        items.add(tripItem(DAY_ID + 1, null));
+        given(tripItemDao.findByTripId(TRIP_ID)).willReturn(items);
+
+        assertThat(selector(30).select(trip(), DAY_ID, null).candidates()).extracting(Candidate::attractionNo)
+                .hasSize(15).contains(6L).doesNotContain(1L, 2L, 3L, 4L, 5L);
+        assertThat(areaSelector().select(trip(), DAY_ID, start(WEST[0], WEST[1])).candidates())
+                .extracting(Candidate::attractionNo).hasSize(15).doesNotContain(1L, 2L, 3L, 4L, 5L);
+    }
+
+    private static TripItem tripItem(Long dayId, Long attractionNo) {
+        TripItem item = new TripItem();
+        item.setDayId(dayId);
+        item.setAttractionNo(attractionNo);
+        return item;
     }
 
     private static StartPoint start(double latitude, double longitude) {

@@ -6,8 +6,10 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -15,9 +17,11 @@ import com.ssafy.tastesync.common.BusinessException;
 import com.ssafy.tastesync.common.ResCode;
 import com.ssafy.tastesync.config.AiProperties;
 import com.ssafy.tastesync.model.dao.AttractionDao;
+import com.ssafy.tastesync.model.dao.TripItemDao;
 import com.ssafy.tastesync.model.dao.TripPreferenceDao;
 import com.ssafy.tastesync.model.dto.Attraction;
 import com.ssafy.tastesync.model.dto.Trip;
+import com.ssafy.tastesync.model.dto.TripItem;
 import com.ssafy.tastesync.model.dto.enums.InterestTag;
 import com.ssafy.tastesync.model.service.ai.dto.AnonymousPreference;
 import com.ssafy.tastesync.model.service.ai.dto.Candidate;
@@ -30,7 +34,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * AI 후보 선정 (설계 그림 3-21, 명세 F08 2번).
  * 여행 지역의 시범 데이터 관광지(체류 시간과 태그가 있는 행)에서 참여자 관심 분야로 candidateLimit(30)곳을 고른다.
- * 시범 데이터가 minCandidates(5)곳 미만이면 I006 이다.
+ * 이 여행의 다른 일차에 이미 있는 관광지는 뺀다 (같은 장소를 여러 날 추천하지 않게). 대안을 받는 일차의 항목은 확정하면
+ * 통째로 바뀌므로 빼지 않는다. 남은 곳이 minCandidates(5)곳 미만이면 I006 이다.
  * <p>
  * <b>지역 먼저</b>: 하루 동선이 섬 반대편까지 늘어지지 않도록, 후보를 고르기 전에 서버가 지역(반경 areaRadiusKm)을
  * 두 곳 정하고 지역마다 candidateLimit 의 절반씩 고른다. 대안 1은 지역 A, 대안 2는 지역 B 에서만 고르게 한다
@@ -86,16 +91,18 @@ public class CandidateSelector {
 
     private final AttractionDao attractionDao;
     private final TripPreferenceDao tripPreferenceDao;
+    private final TripItemDao tripItemDao;
     private final AiProperties properties;
 
-    /** 출발지 없이 고른다. */
-    public CandidateSet select(Trip trip) {
-        return select(trip, null);
-    }
-
-    /** @param start 출발지. null 이면 지역 두 곳을 서버가 정한다 */
-    public CandidateSet select(Trip trip, StartPoint start) {
-        List<Attraction> pool = new ArrayList<>(attractionDao.findTagged(trip.getSidoCode()));
+    /**
+     * @param dayId 대안을 받는 일차. 다른 일차에 있는 관광지는 후보에서 뺀다
+     * @param start 출발지. null 이면 지역 두 곳을 서버가 정한다
+     */
+    public CandidateSet select(Trip trip, Long dayId, StartPoint start) {
+        Set<Long> onOtherDays = attractionsOnOtherDays(trip.getTripId(), dayId);
+        List<Attraction> pool = attractionDao.findTagged(trip.getSidoCode()).stream()
+                .filter(attraction -> !onOtherDays.contains(attraction.getAttractionNo()))
+                .collect(Collectors.toCollection(ArrayList::new));
         if (pool.size() < properties.minCandidates()) {
             throw new BusinessException(ResCode.I006);
         }
@@ -148,6 +155,15 @@ public class CandidateSelector {
             regions.add(new Region(name, picked.size()));
         }
         return new CandidateSet(candidates, preferences, regions);
+    }
+
+    /** 이 여행의 dayId 가 아닌 일차에 있는 관광지 번호. 직접 추가한 항목(번호 없음)은 뺀다. */
+    private Set<Long> attractionsOnOtherDays(Long tripId, Long dayId) {
+        return tripItemDao.findByTripId(tripId).stream()
+                .filter(item -> !item.getDayId().equals(dayId))
+                .map(TripItem::getAttractionNo)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     /** 지역 안(또는 전체)의 점수 순 목록에서 limit 곳을 고른다. 순서는 클래스 설명의 1~3단계. */

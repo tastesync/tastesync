@@ -91,7 +91,7 @@ class BasicAiPlanServiceTest {
             candidates.add(new Candidate(no, "장소" + no, List.of(InterestTag.SEA), 60, no == 110 ? null : 5000,
                     new BigDecimal("33.4"), new BigDecimal("126.5")));
         }
-        given(candidateSelector.select(eq(trip), any())).willReturn(new CandidateSet(candidates,
+        given(candidateSelector.select(eq(trip), eq(DAY_ID), any())).willReturn(new CandidateSet(candidates,
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
         given(attractionService.getReference(anyLong())).willAnswer(call -> {
             Long no = call.getArgument(0);
@@ -159,7 +159,7 @@ class BasicAiPlanServiceTest {
 
     @Test
     void create_tooFewCandidates_I006_noAi() {
-        given(candidateSelector.select(any(), any())).willThrow(new BusinessException(ResCode.I006));
+        given(candidateSelector.select(any(), any(), any())).willThrow(new BusinessException(ResCode.I006));
 
         assertResCode(ResCode.I006);
         verifyNoInteractions(aiGateway);
@@ -333,7 +333,7 @@ class BasicAiPlanServiceTest {
         for (long no = 101; no <= 108; no++) {
             regional.add(candidate(no, "33.4", "126.5").withRegion(no <= 104 ? "A" : "B"));
         }
-        given(candidateSelector.select(any(), any())).willReturn(new CandidateSet(regional,
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(regional,
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA))),
                 List.of(new Region("A", 4), new Region("B", 4))));
     }
@@ -353,7 +353,7 @@ class BasicAiPlanServiceTest {
         assertThat(first.travelMinutes().getFirst()).isEqualTo(12);
         // 09:00 + 12분을 5분 단위로 올린 시각
         assertThat(first.items().getFirst().visitTime()).isEqualTo(LocalTime.of(9, 15));
-        verify(candidateSelector).select(any(), eq(new StartPoint("애월 숙소", new BigDecimal("33.45"),
+        verify(candidateSelector).select(any(), eq(DAY_ID), eq(new StartPoint("애월 숙소", new BigDecimal("33.45"),
                 new BigDecimal("126.5"))));
         verify(aiGateway).generate(argThat(input -> "애월 숙소".equals(input.startName())));
     }
@@ -379,11 +379,11 @@ class BasicAiPlanServiceTest {
         AiPlanResponse response = service.create(MNO, TRIP_ID, DAY_ID);
 
         assertThat(response.startApplied()).isFalse();
-        verify(candidateSelector).select(any(), isNull());
+        verify(candidateSelector).select(any(), eq(DAY_ID), isNull());
     }
 
     private void givenStartApplied(boolean applied) {
-        given(candidateSelector.select(any(), any())).willReturn(new CandidateSet(candidates,
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(candidates,
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA))), List.of(), applied));
     }
 
@@ -400,7 +400,7 @@ class BasicAiPlanServiceTest {
     }
 
     private void givenCandidates(Candidate... list) {
-        given(candidateSelector.select(any(), any())).willReturn(new CandidateSet(List.of(list),
+        given(candidateSelector.select(any(), any(), any())).willReturn(new CandidateSet(List.of(list),
                 List.of(new AnonymousPreference(List.of(InterestTag.SEA)))));
     }
 

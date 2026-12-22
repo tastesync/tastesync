@@ -81,7 +81,7 @@ public class BasicAiPlanService implements AiPlanService {
 
         aiCallLimiter.acquire(mno);
         StartPoint startPoint = start == null ? null : new StartPoint(start.name(), start.latitude(), start.longitude());
-        CandidateSet candidateSet = candidateSelector.select(trip, startPoint);
+        CandidateSet candidateSet = candidateSelector.select(trip, dayId, startPoint);
         // 출발지 근처에서 고르지 못했으면 출발지는 쓰지 않는다 (제주 밖 출발지에서 이동 시간을 재지 않게)
         ScheduleItem origin = candidateSet.startApplied() ? origin(start) : null;
         Map<Long, Candidate> candidates = candidateSet.candidates().stream()
