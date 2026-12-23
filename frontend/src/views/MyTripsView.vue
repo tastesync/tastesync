@@ -10,7 +10,7 @@ import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 
 /**
  * S02-a 내 여행 목록 · S02-b 빈 상태 (화면 명세서 v3). 로그인 후 첫 화면이다.
- * 만든 여행과 참여한 여행을 최신순 카드로 보여준다.
+ * 만든 여행과 참여한 여행을 최신순 카드로 보여준다. 카드 사진은 일정에 있는 관광지 사진이고, 없으면 빗금으로 둔다.
  * 초대 코드 입장(S02-d·e)은 오른쪽 위 버튼과 빈 상태의 "초대 코드 입력"으로 창을 연다(InviteJoinDialog).
  */
 const auth = useAuthStore()
@@ -21,6 +21,11 @@ const errorMsg = ref('')
 const joinOpen = ref(false)
 
 const heading = computed(() => (auth.member ? `${auth.member.name}님의 여행` : '내 여행'))
+
+/** 관광공사 사진 주소가 깨졌으면 사진을 숨겨 빗금이 보이게 한다. */
+function hideBrokenImage(event) {
+  event.target.style.display = 'none'
+}
 
 onMounted(async () => {
   try {
@@ -65,6 +70,14 @@ onMounted(async () => {
         <li v-for="trip in trips" :key="trip.tripId">
           <RouterLink :to="`/trips/${trip.tripId}`" class="card">
             <div class="cover image-placeholder">
+              <img
+                v-if="trip.coverImage"
+                :src="trip.coverImage"
+                alt=""
+                class="cover-image"
+                referrerpolicy="no-referrer"
+                @error="hideBrokenImage"
+              />
               <span class="badge" :class="{ owner: trip.myRole === 'OWNER' }">{{ ROLE_LABELS[trip.myRole] }}</span>
             </div>
             <div class="body">
@@ -122,6 +135,12 @@ onMounted(async () => {
 .cover {
   position: relative;
   height: 160px;
+}
+.cover-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .badge {
   position: absolute;
