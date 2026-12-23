@@ -8,11 +8,11 @@
 |---|---|
 | `backend/` | Spring Boot 4.1 · Java 21 · MyBatis · MySQL 8 · JWT |
 | `frontend/` | Vue 3 · Vite · Pinia · Vue Router · axios |
-| `docs/` | 설계·구현 산출물, ERD |
+| `docs/` | 분석·설계·구현운영 산출물, 화면 명세서 (ERD는 `backend/src/main/resources/db/`) |
 | `scripts/` | 운영 스크립트 (백업, 복구, 배포) |
 
 - 시범 지역: 제주
-- 기준 문서: 설계 산출물 v2.0, 구현·운영 산출물 v1.1, `CONVENTION.md`
+- 기준 문서: 분석 산출물 v1.3, 설계 산출물 v2.3, 구현·운영 산출물 v1.4, 화면 명세서 v4, `CONVENTION.md`
 
 ## 준비물
 
@@ -22,10 +22,12 @@
 
 ```bash
 cp .env.example .env          # DB_USERNAME, DB_PASSWORD, JWT_SECRET(32바이트 이상) 채우기
-mysql -u root -p < backend/src/main/resources/db/schema.sql   # tastesync DB와 테이블 12개 생성
+mysql -u root -p --default-character-set=utf8mb4 < backend/src/main/resources/db/schema.sql
 ```
 
-관광지·지역 데이터는 제공 덤프(`SSAFY_TRIP_Dump.sql`)에서 옮깁니다. 구군 코드가 비어 있는 54건은 넣지 않습니다.
+`schema.sql` 하나로 tastesync DB의 테이블 14개와 관광지·지역·태그·제주 시범 데이터까지 만듭니다. 구군 코드가 비어 있는 관광지 54건은 넣지 않습니다.
+
+> **주의:** `schema.sql`은 `ssafy_trip`과 `tastesync`의 기존 테이블을 지우고 다시 만듭니다. 회원·여행·게시글도 지워지므로 운영 DB에서 실행하지 않습니다.
 
 ## 백엔드 실행 (local 프로필)
 
@@ -39,6 +41,8 @@ cd backend
 - 헬스 체크: http://localhost:8080/actuator/health
 - 테스트: `./mvnw test`
 - `AI_API_KEY`를 비워 두면 FakeAiGateway를 씁니다.
+- `KAKAO_REST_API_KEY`를 비워 두면 이동 시간을 직선거리로 추정합니다.
+- `TOUR_API_KEY`를 비워 두면 FakeTourApiClient를 씁니다. 관광공사 API를 호출하지 않습니다.
 
 ## 프론트엔드 실행
 

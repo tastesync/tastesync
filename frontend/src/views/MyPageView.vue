@@ -6,7 +6,7 @@ import WithdrawDialog from '@/components/common/WithdrawDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * S06-a 내 정보 (화면 명세서 v3). 이메일은 읽기 전용, 이름 수정과 비밀번호 변경을 따로 저장한다.
+ * S06-a 내 정보 (화면 명세서 v4). 이메일은 읽기 전용, 이름 수정과 비밀번호 변경을 따로 저장한다.
  * 비밀번호를 바꿔도 지금 토큰은 그대로 쓴다. (로그아웃하지 않는다)
  * 회원 탈퇴(S06-b·c)는 WithdrawDialog 가 맡는다. 관리자는 탈퇴할 수 없어 버튼 대신 안내를 보여준다.
  */

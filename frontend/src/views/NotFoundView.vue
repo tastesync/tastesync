@@ -2,7 +2,7 @@
 import { RouterLink } from 'vue-router'
 </script>
 
-<!-- 없는 경로 (화면 명세서 v3 공통 상태 · 404 페이지) -->
+<!-- 없는 경로 (화면 명세서 v4 공통 상태 · 404 페이지) -->
 <template>
   <main class="not-found">
     <section class="box">

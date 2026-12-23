@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
 /**
- * 가운데 뜨는 창 (화면 명세서 v3 S03-e~h). 제목과 × 버튼, 본문 슬롯, 아래 버튼 슬롯(actions)이 있다.
+ * 가운데 뜨는 창 (화면 명세서 v4 S03-e~h). 제목과 × 버튼, 본문 슬롯, 아래 버튼 슬롯(actions)이 있다.
  * 바깥을 누르거나 Esc 를 누르면 close 를 보낸다. 저장 중에는 부르는 쪽이 busy 로 닫기를 막는다.
  */
 const props = defineProps({

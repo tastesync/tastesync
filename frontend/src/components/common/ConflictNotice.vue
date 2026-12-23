@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { CONFLICT_EVENT } from '@/api/http'
 
 /**
- * version 충돌(409 T007) 배너 (화면 명세서 v3 공통 상태 · 배너). http.js 가 보내는 CONFLICT_EVENT 를 받아 화면 위에 띄운다.
+ * version 충돌(409 T007) 배너 (화면 명세서 v4 공통 상태 · 배너). http.js 가 보내는 CONFLICT_EVENT 를 받아 화면 위에 띄운다.
  * 입력 중인 값은 건드리지 않는다. "새로고침"을 누르면 reload 를 보내고, 부르는 쪽이 최신 일정을 다시 불러온다.
  * 자동 병합은 하지 않는다. (노션 공통 규칙 · version 충돌)
  */

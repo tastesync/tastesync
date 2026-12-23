@@ -6,7 +6,7 @@ import * as postApi from '@/api/post'
 import PostCard from '@/components/post/PostCard.vue'
 
 /**
- * S07-a 게시판 목록 · S07-b 검색 결과 없음 (화면 명세서 v3). 로그인 없이 볼 수 있다.
+ * S07-a 게시판 목록 · S07-b 검색 결과 없음 (화면 명세서 v4). 로그인 없이 볼 수 있다.
  * 검색어와 페이지는 주소(?keyword=&page=)에 둔다. 글을 보고 뒤로 와도 보던 목록이 그대로다.
  */
 const PAGE_SIZE = 10

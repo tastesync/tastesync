@@ -27,7 +27,7 @@ function nextPath() {
   return valid ? redirect : '/'
 }
 
-/** A005 는 화면 명세서 v3 문구로 바꿔 보여준다. */
+/** A005 는 화면 명세서 v4 문구로 바꿔 보여준다. */
 function toMessage(failure) {
   return failure.resCode === 'A005' ? '이메일 또는 비밀번호가 맞지 않아요' : failure.msg
 }
@@ -48,7 +48,7 @@ async function submitLogin() {
 </script>
 
 <template>
-  <!-- S01-a 로그인, S01-b 로그인 만료 안내 (화면 명세서 v3) -->
+  <!-- S01-a 로그인, S01-b 로그인 만료 안내 (화면 명세서 v4) -->
   <AuthLayout>
     <template v-if="route.query.expired" #banner>
       <p class="expired" role="status">

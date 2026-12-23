@@ -6,7 +6,7 @@ import AppLogo from '@/components/common/AppLogo.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * 모든 화면 위에 붙는 공통 헤더 (화면 명세서 v3 S02-a, S06-a).
+ * 모든 화면 위에 붙는 공통 헤더 (화면 명세서 v4 S02-a, S06-a).
  * 왼쪽: 로고, 내 여행·게시판 메뉴. 오른쪽: 이름을 누르면 내 정보·로그아웃 메뉴가 열린다.
  * 로그아웃은 서버 호출이 실패해도 토큰을 지운다. (stores/auth.js 의 logout)
  */

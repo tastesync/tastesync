@@ -9,7 +9,7 @@ import { formatPeriod } from '@/utils/format'
 import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 
 /**
- * S02-a 내 여행 목록 · S02-b 빈 상태 (화면 명세서 v3). 로그인 후 첫 화면이다.
+ * S02-a 내 여행 목록 · S02-b 빈 상태 (화면 명세서 v4). 로그인 후 첫 화면이다.
  * 만든 여행과 참여한 여행을 최신순 카드로 보여준다. 카드 사진은 일정에 있는 관광지 사진이고, 없으면 빗금으로 둔다.
  * 초대 코드 입장(S02-d·e)은 오른쪽 위 버튼과 빈 상태의 "초대 코드 입력"으로 창을 연다(InviteJoinDialog).
  */
