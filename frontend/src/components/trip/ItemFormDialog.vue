@@ -6,7 +6,7 @@ import { searchAddress } from '@/composables/useKakaoMap'
 import { formatDuration, formatMonthDay } from '@/utils/format'
 
 /**
- * 일정 항목 창. mode 'create' 는 S03-f 직접 추가, 'edit' 는 S03-e 항목 수정이다. (화면 명세서 v3)
+ * 일정 항목 창. mode 'create' 는 S03-f 직접 추가, 'edit' 는 S03-e 항목 수정이다. (화면 명세서 v4)
  * - 직접 추가: 장소명은 필수, 주소는 카카오 주소 검색으로 고르면 좌표가 채워진다. 검색 없이 적은 주소는 좌표가 없어
  *   지도에 표시되지 않는다. (S03-j)
  * - 항목 수정: 수정은 PUT 이라 모든 값을 보내야 하므로 장소 정보(관광지 번호, 장소명, 주소, 좌표)는 그대로 실어 보낸다.

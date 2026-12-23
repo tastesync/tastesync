@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 관심 분야 태그 9개 (설계 그림 3-20). 장소 태그(attractions.interest_tags)와 동행자 선호(trip_preferences.interest_tags)가
  * 같은 목록을 쓰고, DB 에는 이름을 쉼표로 이어 저장한다. (B 제공, A 와 공용)
- * 표시 이름은 개발사이클 F02·화면 명세서 v3 S04-d 를 따른다. 이름은 data-pilot.sql, data-tag-mappings.sql 의 문자열과 같아야 한다.
+ * 표시 이름은 개발사이클 F02·화면 명세서 v4 S04-d 를 따른다. 이름은 schema.sql 5·6장의 문자열과 같아야 한다.
  */
 @Getter
 @RequiredArgsConstructor

@@ -14,7 +14,7 @@ import { formatRemaining } from '@/utils/inviteCode'
 import { MAX_MEMBERS, ROLE_LABELS } from '@/utils/tripPolicy'
 
 /**
- * S04 참여자 화면 (화면 명세서 v3). /trips/:tripId/members
+ * S04 참여자 화면 (화면 명세서 v4). /trips/:tripId/members
  * - 참여자 목록과 관심 분야 입력 여부. 선호는 B 의 GET /preferences 로 읽는다.
  * - 관심 분야 고르기(S04-d): ?edit=preference 가 붙으면 목록 대신 B 의 PreferencePanel 을 보여 준다.
  *   저장하면 목록으로 돌아와 내 줄만 바꿔 그린다.

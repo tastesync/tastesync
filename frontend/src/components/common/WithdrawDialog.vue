@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatMonthDayDot } from '@/utils/format'
 
 /**
- * S06-b 탈퇴 확인 · S06-c 방장 여행 안내 (화면 명세서 v3). 내 정보(S06)에서 연다.
+ * S06-b 탈퇴 확인 · S06-c 방장 여행 안내 (화면 명세서 v4). 내 정보(S06)에서 연다.
  * 방장인 여행이 있으면(M004) 같은 창이 안내로 바뀐다. 탈퇴하면 토큰을 지우고 로그인 화면으로 간다.
  */
 const emit = defineEmits(['close'])

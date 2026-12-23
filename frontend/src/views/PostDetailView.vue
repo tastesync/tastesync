@@ -10,7 +10,7 @@ import { formatDateDot } from '@/utils/format'
 import { toImageUrl } from '@/utils/postPolicy'
 
 /**
- * S07-c·d 게시글 상세, S07-e 삭제 확인 창 (화면 명세서 v3). 로그인 없이 볼 수 있다.
+ * S07-c·d 게시글 상세, S07-e 삭제 확인 창 (화면 명세서 v4). 로그인 없이 볼 수 있다.
  * 수정·삭제는 내 글에만 보인다. 실제 권한은 서버가 검사한다.
  */
 const auth = useAuthStore()

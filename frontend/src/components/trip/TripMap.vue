@@ -5,7 +5,7 @@ import { loadKakaoMaps } from '@/composables/useKakaoMap'
 import { DEFAULT_CENTER, dayColor, hasCoords } from '@/utils/dayColors'
 
 /**
- * F05 지도. 서버 호출 없이 여행 상세의 좌표와 순서로 그린다. (화면 명세서 v3 S03-a 오른쪽, S03-i)
+ * F05 지도. 서버 호출 없이 여행 상세의 좌표와 순서로 그린다. (화면 명세서 v4 S03-a 오른쪽, S03-i)
  * - 일차별 색으로 순번 마커를 찍고, 방문 순서대로 직선으로 잇는다. 실제 도로 경로가 아니다.
  * - 좌표가 없는 항목은 마커와 선에서 빼고, 앞뒤 좌표 항목끼리 잇는다. 순번은 목록과 같게 sortOrder 를 쓴다.
  * - mode 'day': 고른 일차만 그린다. 'all': 모든 일차를 그리고 고른 일차를 진하게 보여준다.
