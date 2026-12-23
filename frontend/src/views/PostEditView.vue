@@ -19,7 +19,7 @@ import {
 } from '@/utils/postPolicy'
 
 /**
- * S08-a 글쓰기 (/posts/new) · S08-b 글 수정 (/posts/:postId/edit) (화면 명세서 v3).
+ * S08-a 글쓰기 (/posts/new) · S08-b 글 수정 (/posts/:postId/edit) (화면 명세서 v4).
  * - 수정할 때 원래 있던 사진과 여행은 각각 유지·바꾸기·빼기를 고른다. 원래 없었으면 글쓰기처럼 바로 넣는다.
  * - 첨부할 여행은 방장인 여행만 고를 수 있다. S03 지도 탭에서 오면(?tripId=) 그 여행을 미리 고른다.
  * - 로그인이 만료돼 저장하지 못했으면 다시 로그인한 뒤 글자 값을 채운다. 사진은 다시 골라야 한다. (utils/draft.js)

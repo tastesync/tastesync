@@ -8,7 +8,7 @@ import { countDays, formatManwon, formatNights, formatPeriodShort } from '@/util
 import { MAX_MEMBERS, MAX_TRIP_DAYS, REGIONS } from '@/utils/tripPolicy'
 
 /**
- * S02-c 여행방 만들기 (화면 명세서 v3). 만든 회원이 방장이 된다.
+ * S02-c 여행방 만들기 (화면 명세서 v4). 만든 회원이 방장이 된다.
  * 기간과 여행지는 만든 뒤 바꿀 수 없다. 예산은 선택이고 1인 기준이다.
  * 만든 뒤에는 여행 작업 화면(S03)으로 간다. F06 이 생기면 초대 코드를 받는 참여자 화면(S04)으로 바꾼다.
  */

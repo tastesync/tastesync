@@ -46,7 +46,7 @@ chore/docker-compose
 | `fix` | 버그 수정 | `fix(schedule): 순서 변경 시 누락 ID 거절` |
 | `refactor` | 동작 변화 없는 구조 개선 | `refactor(plan): 후보 선정 로직 분리` |
 | `test` | 테스트 추가·수정 | `test(validation): 시간 경계 테스트 추가` |
-| `docs` | 문서 | `docs: 설계 산출물 v2.0 반영` |
+| `docs` | 문서 | `docs: 설계 산출물 v2.3 반영` |
 | `style` | 포맷팅 | `style: import 정리` |
 | `chore` | 빌드, 설정, DB 마이그레이션 | `chore(db): trip_members 테이블 추가` |
 
@@ -219,15 +219,16 @@ backend/src/main/java/com/ssafy/tastesync/
    └─ service/        Service 인터페이스, Basic 구현, Assembler, TripAccessService 등
       ├─ ai/          AiGateway, ExternalAiGateway, FakeAiGateway, CandidateSelector, AiCallLimiter
       │  └─ dto/      AI 송수신 객체
+      ├─ route/       자동차 길찾기와 방문 순서 (RouteGateway, KakaoRouteGateway, FakeRouteGateway, TravelTimes, RoutePlanner, RouteOptimizer)
       ├─ validation/  *Rule, ValidationService (DB 접근 없음)
       ├─ file/        FileStorage, LocalFileStorage
       ├─ sync/        관광지 동기화 (AttractionSyncService, AttractionSyncWriter, TagClassifier, AttractionSyncScheduler)
-      └─ tourapi/     관광공사 API 호출 (KtoTourApiClient)
+      └─ tourapi/     관광공사 API 호출 (TourApiClient, KtoTourApiClient, FakeTourApiClient)
 
 backend/src/main/resources/
 ├─ application.yml, application-local.yml, application-prod.yml
 ├─ mapper/            *Mapper.xml (DAO와 1:1)
-└─ db/                schema.sql, data-pilot.sql, data-tag-mappings.sql, data-demo.sql
+└─ db/                schema.sql (테이블과 데이터 전체), ERD.mwb, ERD.png
 ```
 
 패키지 사이의 호출 방향은 다음을 지킨다. 어기는 import는 코드 리뷰에서 거절한다.
@@ -235,8 +236,9 @@ backend/src/main/resources/
 | 패키지 | 호출할 수 있는 대상 | 호출하면 안 되는 대상 |
 |---|---|---|
 | `restcontroller` | `model/service`의 인터페이스, dto | dao, `Basic*Service` 구현 클래스 |
-| `model/service` | dao, 다른 기능의 Service 인터페이스, `service/ai`·`file`·`validation` | restcontroller |
-| `service/validation` | dto (`ScheduleItem`, `ValidationResult` 등) | dao, 다른 Service (DB 접근 금지) |
+| `model/service` | dao, 다른 기능의 Service 인터페이스, `service/ai`·`file`·`validation`·`route` | restcontroller |
+| `service/validation` | dto (`ScheduleItem`, `ValidationResult` 등), `service/route`의 `TravelTimes` | dao, 다른 Service (DB 접근 금지) |
+| `service/route` | dto, `config`의 `RouteProperties`·`ValidationProperties` | dao, 다른 Service |
 | `service/ai` | `service/ai/dto`, `config.AiProperties` | dao (`CandidateSelector`만 읽기 허용) |
 | `service/sync` | dao, `service/tourapi` | 다른 기능의 Service |
 | `service/tourapi` | dto, `config.TourApiProperties` | dao, 업무 Service |
@@ -262,17 +264,17 @@ backend/src/main/resources/
 ```text
 frontend/src/
 ├─ main.js, App.vue
-├─ api/             http.js, {범위}.js (auth, trip, schedule, invite, post, attraction, preference, aiPlan, sync)
+├─ api/             http.js, {범위}.js (auth, trip, schedule, invite, post, attraction, preference, aiPlan, attractionSync)
 ├─ router/          index.js (경로와 로그인 가드)
-├─ stores/          {대상}.js (auth, trip)
+├─ stores/          {대상}.js (auth)
 ├─ views/           *View.vue (라우터에 연결되는 화면 S01~S09, S09는 관리자 관광지 동기화)
-├─ components/      {범위}/ 아래에 화면 일부 (common, trip, post, attraction, preference, validation, aiplan, admin)
+├─ components/      {범위}/ 아래에 화면 일부 (common, trip, post, preference, validation, aiplan)
 ├─ composables/     재사용 로직 (useKakaoMap.js)
-└─ utils/           형식 변환 (format.js, interestTags.js)
+└─ utils/           형식 변환, 화면 공통 값, 임시 보관 (format.js, tripPolicy.js, draft.js 등)
 ```
 
 - 서버 호출은 `api/{범위}.js`에만 둔다. 함수 이름은 백엔드 Controller 메서드와 같게 쓴다. (`api/trip.js`의 `getDetail(tripId)`)
 - axios 인스턴스는 `api/http.js` 하나만 쓴다. 토큰 헤더, 401(로그인 화면 이동), 409 T007(`ConflictNotice`로 최신 일정 다시 불러오기 안내) 처리는 이 파일의 인터셉터에서만 한다. A005, M001, T008처럼 화면이 직접 안내하는 코드는 그대로 넘긴다.
 - 다른 담당의 컴포넌트를 화면에 넣을 때는 props와 이벤트 이름을 먼저 정한다.
-- Pinia store 이름은 `use + 대상 + Store`로 쓴다. (`useAuthStore`, `useTripStore`)
+- Pinia store 이름은 `use + 대상 + Store`로 쓴다. (`useAuthStore`)
 - 컴포넌트 이름은 PascalCase, props와 변수는 camelCase로 쓴다.

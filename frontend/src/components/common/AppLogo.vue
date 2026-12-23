@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 defineProps({ compact: { type: Boolean, default: false } })
 </script>
 
-<!-- 로고 (화면 명세서 v3): 검은 사각형의 "합" 과 세 가지 색 점, 그 옆의 "취향합". 누르면 첫 화면으로 간다. -->
+<!-- 로고 (화면 명세서 v4): 검은 사각형의 "합" 과 세 가지 색 점, 그 옆의 "취향합". 누르면 첫 화면으로 간다. -->
 <template>
   <RouterLink to="/" class="brand" :aria-label="compact ? '취향합 첫 화면' : undefined">
     <span class="mark" aria-hidden="true">

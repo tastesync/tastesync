@@ -67,7 +67,7 @@ async function submitSignup() {
 </script>
 
 <template>
-  <!-- S01-a 회원가입 (화면 명세서 v3). 비밀번호 확인 칸은 명세서에 없지만 오타를 막으려고 남겼다. -->
+  <!-- S01-a 회원가입 (화면 명세서 v4). 비밀번호 확인 칸은 오타를 막으려고 둔다. -->
   <AuthLayout>
     <h1 class="title">회원가입</h1>
 
